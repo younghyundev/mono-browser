@@ -285,18 +285,38 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
             if(hud.isConnected)(document.fullscreenElement||document.documentElement).append(hud);
           }
           document.addEventListener('fullscreenchange',move);
-          let start, frames=0;
+          // Store timing only. Never read or retain the pressed key.
+          let previous, start, intervals=[], input, inputTime=0;
+          function onInput(event){
+            if(event.repeat || !event.isTrusted || event.target.isContentEditable ||
+               /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName))return;
+            const stamp=event.timeStamp;
+            requestAnimationFrame(()=>{
+              inputTime=performance.now();
+              input=inputTime-stamp;
+            });
+          }
+          addEventListener('keydown',onInput,{capture:true,passive:true});
           function tick(t){
             if(!hud.isConnected){
               document.removeEventListener('fullscreenchange',move);
+              removeEventListener('keydown',onInput,true);
               return;
             }
-            if(start===undefined)start=t;
-            else frames++;
-            if(t-start>=500){
-              const ms=(t-start)/frames;
-              hud.textContent=Math.round(1000/ms)+' rAF/s   '+ms.toFixed(1)+' ms';
-              frames=0;start=t;
+            if(previous===undefined || t-previous>1000){
+              intervals=[];start=t;
+            }else if(t>previous){
+              intervals.push(t-previous);
+            }
+            previous=t;
+            if(t-start>=1000 && intervals.length){
+              intervals.sort((a,b)=>a-b);
+              const p95=intervals[Math.ceil(intervals.length*.95)-1];
+              const rate=Math.round(intervals.length*1000/(t-start));
+              const latency=input>=0 && t-inputTime<3000 ?
+                '   Key→rAF '+input.toFixed(1)+' ms' : '';
+              hud.textContent=rate+' rAF/s   P95 '+p95.toFixed(1)+' ms'+latency;
+              intervals=[];start=t;
             }
             requestAnimationFrame(tick);
           }
