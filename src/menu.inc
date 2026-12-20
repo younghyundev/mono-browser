@@ -1,7 +1,7 @@
   NSMenu* bar = [[NSMenu alloc] init];
-  NSMenu* appMenu = [[NSMenu alloc] initWithTitle:@"GameBrowser"];
-  [bar addItemWithTitle:@"GameBrowser" action:nil keyEquivalent:@""].submenu = appMenu;
-  [appMenu addItemWithTitle:@"Quit GameBrowser" action:@selector(terminate:) keyEquivalent:@"q"];
+  NSMenu* appMenu = [[NSMenu alloc] initWithTitle:@"Mono Browser"];
+  [bar addItemWithTitle:@"Mono Browser" action:nil keyEquivalent:@""].submenu = appMenu;
+  [appMenu addItemWithTitle:@"Quit Mono Browser" action:@selector(terminate:) keyEquivalent:@"q"];
   NSMenu* edit = [[NSMenu alloc] initWithTitle:@"Edit"];
   [bar addItemWithTitle:@"Edit" action:nil keyEquivalent:@""].submenu = edit;
   [edit addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];

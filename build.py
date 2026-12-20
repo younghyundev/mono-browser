@@ -1,4 +1,4 @@
-"""Build GameBrowser against a pinned CEF binary distribution."""
+"""Build Mono Browser against a pinned CEF binary distribution."""
 from pathlib import Path
 import hashlib
 import os
@@ -34,21 +34,37 @@ if not SDK.exists():
 sample = SDK / "tests/cefsimple"
 def replace(path, before, after):
     content = path.read_text(encoding="utf8")
+    # Accept SDK templates already configured by the original prototype.
+    content = content.replace('set(CEF_TARGET "GameBrowser")', 'set(CEF_TARGET "cefsimple")')
+    content = content.replace('"GameBrowser Helper"', '"cefsimple Helper"')
+    content = content.replace("dev.younghyundev.gamebrowser", "org.cef.cefsimple")
     if before in content:
         path.write_text(content.replace(before, after), encoding="utf8")
     elif after not in content:
         raise RuntimeError(f"Unexpected CEF template in {path}")
 
 replace(sample / "CMakeLists.txt", 'set(CEF_TARGET "cefsimple")',
-        'set(CEF_TARGET "GameBrowser")')
+        'set(CEF_TARGET "MonoBrowser")')
 if mac:
-    replace(sample / "CMakeLists.txt", '"cefsimple Helper"', '"GameBrowser Helper"')
+    replace(sample / "CMakeLists.txt", '"cefsimple Helper"', '"Mono Browser Helper"')
+    cmake = sample / "CMakeLists.txt"
+    replace(cmake, '/${CEF_TARGET}.app"', '/Mono Browser.app"')
+    for var in ("EXECUTABLE_NAME", "PRODUCT_NAME"):
+        replace(cmake, 'set(' + var + ' "${CEF_TARGET}")', 'set(' + var + ' "Mono Browser")')
+    replace(cmake, "    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/mac/Info.plist.in",
+            '    OUTPUT_NAME "Mono Browser"\n    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/mac/Info.plist.in"')
     for plist in (sample / "mac").glob("*plist.in"):
-        replace(plist, "org.cef.cefsimple", "dev.younghyundev.gamebrowser")
+        replace(plist, "org.cef.cefsimple", "dev.younghyundev.monobrowser")
     replace(sample / "CMakeLists.txt", "  mac/English.lproj/MainMenu.xib", "  # Native menu")
     replace(sample / "mac/Info.plist.in",
             "<key>NSMainNibFile</key>\n\t<string>MainMenu</string>", "<!-- Native menu -->")
     main = sample / "cefsimple_mac.mm"
+    replace(main, "    CefSettings settings;\n", """    CefSettings settings{};
+    NSURL* support = [[NSFileManager defaultManager]
+        URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+    NSURL* cache = [support URLByAppendingPathComponent:@"Mono Browser/CEF"];
+    CefString(&settings.root_cache_path) = cache.path.UTF8String;
+""")
     code = main.read_text()
     start = code.index("- (void)createApplication:(id)object {") + len("- (void)createApplication:(id)object {")
     end = code.index("  // Set the delegate", start)
@@ -62,4 +78,4 @@ args = ["-G", "Ninja", "-DPROJECT_ARCH=arm64"] if mac else ["-A", "x64"]
 subprocess.run(["cmake", "-S", "sdk", "-B", build, *args,
                 "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON"], check=True)
 subprocess.run(["cmake", "--build", build, "--config", "Release",
-                "--target", "GameBrowser", "-j", "6"], check=True)
+                "--target", "MonoBrowser", "-j", "6"], check=True)

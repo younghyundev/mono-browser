@@ -34,10 +34,17 @@ std::string WebURL(std::string text) {
 std::filesystem::path SavePath() {
   CefString base;
   if (!CefGetPath(PK_USER_DATA, base)) return {};
-  auto folder = std::filesystem::path(base.ToString16()) / "GameBrowser";
+  auto folder = std::filesystem::path(base.ToString16()) / "Mono Browser";
   std::error_code ec;
   std::filesystem::create_directories(folder, ec);
-  return ec ? std::filesystem::path() : folder / "favorites.txt";
+  if (ec) return {};
+  const auto file = folder / "favorites.txt";
+  const auto legacy = folder.parent_path() / "GameBrowser" / "favorites.txt";
+  if (!std::filesystem::exists(file, ec) && std::filesystem::exists(legacy, ec)) {
+    std::filesystem::copy_file(legacy, file, std::filesystem::copy_options::skip_existing, ec);
+    if (ec) return legacy;
+  }
+  return file;
 }
 
 std::set<std::string> Favorites() {
@@ -52,13 +59,13 @@ std::set<std::string> Favorites() {
 std::string Home() {
   std::string html = R"HTML(<!doctype html><meta charset=utf-8>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
-  <title>GameBrowser</title><style>
+  <title>Mono Browser</title><style>
   body{background:#f7f6f2;color:#242620;font:16px system-ui;margin:12vh auto;width:min(82%,760px)}
   header{font:bold 13px monospace;letter-spacing:2px;border-bottom:2px solid;padding-bottom:18px}
   h1{font:500 46px system-ui;letter-spacing:-2px;margin:48px 0 24px}
   a{display:block;color:inherit;text-decoration:none;border-top:1px solid #ccc;padding:18px 8px;overflow-wrap:anywhere}
   a:hover{background:#dee8d4}p{color:#60645c;line-height:1.8}
-  </style><header>GAMEBROWSER</header><h1>즐겨찾기</h1>)HTML";
+  </style><header>MONO BROWSER</header><h1>즐겨찾기</h1>)HTML";
   auto saved = Favorites();
   if (saved.empty())
     html += "<p>위 주소창에 게임 주소를 입력하고 Enter를 누르세요.<br>Save를 누르면 이곳에 게임이 추가됩니다.</p>";
@@ -152,7 +159,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
                   CefBrowserSettings(), nullptr, nullptr, new GameView());
     window->AddChildView(view_);
     column->SetFlexForView(view_, 1);
-    window->SetTitle("GameBrowser");
+    window->SetTitle("Mono Browser");
     window->Show();
     address_->RequestFocus();
   }
