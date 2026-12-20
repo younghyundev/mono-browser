@@ -34,6 +34,16 @@ tick(5060);
 for(let t=5070;t<=6000;t+=10)tick(t);
 assert.match(hud.textContent,/Max 60.0 ms/);
 assert.equal(hud.style.color,'#ffd297');
-vm.runInNewContext(script,context);tick(6010);
+// Exactly 95% of 100 intervals are 9.5 ms. The other five are 19.5 ms.
+for(let i=1;i<=95;i++)tick(6000+i*9.5);
+for(let i=1;i<=5;i++)tick(6902.5+i*19.5);
+assert.equal(hud.textContent,'100 rAF/s   P95 9.5 ms   Max 19.5 ms');
+tick(7001);tick(8100); // reset a partial window after suspension
+tick(9100); // inclusive upper bin
+assert.equal(hud.textContent,'1 rAF/s   P95 1000.0 ms   Max 1000.0 ms');
+for(let i=1;i<=100;i++)tick(9100+i*10);
+assert.equal(hud.textContent,'100 rAF/s   P95 10.0 ms   Max 10.0 ms');
+assert.equal(hud.style.color,'#e3ffbd');
+vm.runInNewContext(script,context);tick(10110);
 assert.equal(queue.length,0);assert.equal(listeners.size,0);
 console.log('HUD timing and cleanup passed');
