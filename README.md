@@ -20,6 +20,8 @@ Windows PowerShell에서는 `py -3 -m venv .venv`, `.venv\Scripts\Activate.ps1`�
 
 macOS 실행 경로는 `build-mac/tests/cefsimple/Release/Mono Browser.app`입니다. Windows 실행 파일은 `MonoBrowser.exe`입니다. 기존 GameBrowser 즐겨찾기는 처음 실행할 때 새 폴더로 복사하며 원본을 보존합니다.
 
+[Apple M4 Pro 측정 결과](bench/2026-12-21.md)
+
 ## 첫 실행
 
 주소창에 HTTPS 게임 주소를 입력하고 Enter 또는 Play를 누릅니다. 주소에 스킴을 생략하면 HTTPS를 사용합니다.
@@ -59,7 +61,16 @@ HUD와 Orbit은 requestAnimationFrame 간격을 측정합니다. 게임 엔진�
 ```sh
 python bench/test_report.py
 python bench/run.py
-python bench/report.py "$(ls -dt bench/runs/* | head -1)"
+python bench/report.py "$(ls -dt bench/runs/[0-9]* | head -1)"
 ```
 
 실행 순서는 Mono, Chrome, Chrome, Mono, Mono, Chrome입니다. 매번 별도 임시 프로필을 사용하며 두 앱에 동일한 음소거 및 백그라운드 제한 해제 옵션을 부여합니다. Mono는 내장 HTML을 열고 Chrome은 동일한 파일을 임시 루프백 서버에서 읽습니다. 원시 측정 파일은 bench/runs 아래에만 보관하며 Git에서 제외합니다. 비교표는 각각 세 번의 결과에서 지표별 중앙값을 보여줍니다.
+
+### 고정 뷰포트 픽셀 검사
+
+```sh
+python -m pip install websocket-client
+python bench/check_render.py
+```
+
+동일한 960 × 640 표시 영역과 DPR 1을 설정한 뒤, 실제로 밝은 픽셀이 그려졌는지 WebGL에서 읽어 확인합니다. 해상도별 12프레임을 그린 뒤 픽셀 한 개를 동기식으로 읽는 과정을 9번 반복하고 처음 두 번은 버립니다. 이 수치에는 GPU 작업 대기와 픽셀 읽기 비용이 포함됩니다. 화면에 출력된 프레임 간격과 구분해서 해석하세요.
