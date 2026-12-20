@@ -104,6 +104,15 @@ std::string Home() {
 class GameClient : public SimpleHandler {
  public:
   GameClient() : SimpleHandler(true) {}
+  bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t,
+                        const CefString& message, const CefString&, int) override {
+    if (!std::getenv("MONO_TEST_PROFILE")) return false;
+    auto text = message.ToString();
+    if (!text.starts_with("ORBIT_RESULT ")) return false;
+    std::fprintf(stderr, "%s\n", text.c_str());
+    std::fflush(stderr);
+    return true;
+  }
   void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool full) override {
     auto view = CefBrowserView::GetForBrowser(browser);
     if (view && view->GetWindow()) view->GetWindow()->SetFullscreen(full);
@@ -111,6 +120,8 @@ class GameClient : public SimpleHandler {
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                        const CefString& url) override {
     if (!frame->IsMain()) return;
+    if (std::getenv("MONO_TEST_PROFILE"))
+      std::fprintf(stderr, "Main frame: %.24s\n", url.ToString().c_str());
     auto view = CefBrowserView::GetForBrowser(browser);
     if (!view || !view->GetWindow()) return;
     auto window = view->GetWindow();
@@ -183,10 +194,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     auto start = Home();
     auto flags = CefCommandLine::GetGlobalCommandLine();
     if (flags->HasSwitch("orbit")) start = kOrbit;
-    if (std::getenv("MONO_TEST_PROFILE")) {
-      auto test = WebURL(flags->GetSwitchValue("mono-test-url").ToString());
-      if (test.starts_with("http://127.0.0.1:")) start = test;
-    }
+    if (std::getenv("MONO_TEST_PROFILE") && flags->HasSwitch("mono-benchmark"))
+      start = std::string(kOrbit) + "#auto";
     view_ = CefBrowserView::CreateBrowserView(new GameClient(), start,
                   CefBrowserSettings(), nullptr, nullptr, new GameView());
     window->AddChildView(view_);

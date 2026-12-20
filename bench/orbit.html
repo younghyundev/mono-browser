@@ -33,8 +33,9 @@ footer{padding-top:16px;line-height:1.6;flex-wrap:wrap}
 <script>
 'use strict';
 const $=s=>document.querySelector(s);
+const native=location.protocol==='data:' && location.hash==='#auto';
 const auto=location.protocol==='http:' && location.hostname==='127.0.0.1' && location.pathname.startsWith('/run/');
-const send=data=>auto && fetch(location.pathname,{method:'POST',body:JSON.stringify(data)});
+const send=data=>native ? console.info('ORBIT_RESULT '+JSON.stringify(data)) : auto && fetch(location.pathname,{method:'POST',body:JSON.stringify(data)});
 function fail(message){
   $('#phase').textContent=message;
   $('#run').disabled=false;
@@ -180,6 +181,6 @@ function start(){
 configure(tests[0]);draw(0,960);
 $('#phase').textContent='준비 완료 · 2단계 / 약 30초';
 $('#run').onclick=start;
-if(auto)start();
+if(auto||native)start();
 </script>
 </html>
