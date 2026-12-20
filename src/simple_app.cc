@@ -17,7 +17,7 @@
 #include <set>
 
 namespace {
-enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter, Benchmark, Audio, Focus, Toolbar };
+enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter, Benchmark, Audio, Focus, Mode, Toolbar };
 constexpr auto kPaper = 0xfff7f6f2;
 constexpr auto kInk = 0xff242620;
 
@@ -34,24 +34,59 @@ std::string WebURL(std::string text) {
   return CefString(&parts.spec).ToString();
 }
 
-std::filesystem::path SavePath() {
+std::filesystem::path DataDirectory() {
+  if (const char* test = std::getenv("MONO_TEST_PROFILE")) {
+    if (std::filesystem::path(test).is_absolute())
+      return std::filesystem::path(test);
+  }
+  // Resolve before CEF's path service is initialized at process startup.
+#if defined(OS_MAC)
+  const char* home = std::getenv("HOME");
+  if (!home || !std::filesystem::path(home).is_absolute()) return {};
+  auto folder = std::filesystem::path(home) / "Library/Application Support/Mono Browser";
+#elif defined(OS_WIN)
+  wchar_t path[32768];
+  const DWORD length = GetEnvironmentVariableW(L"APPDATA", path, 32768);
+  if (!length || length >= 32768) return {};
+  auto folder = std::filesystem::path(path) / "Mono Browser";
+#else
   CefString base;
   if (!CefGetPath(PK_USER_DATA, base)) return {};
   auto folder = std::filesystem::path(base.ToString16()) / "Mono Browser";
-  if (const char* test = std::getenv("MONO_TEST_PROFILE")) {
-    if (std::filesystem::path(test).is_absolute())
-      return std::filesystem::path(test) / "favorites.txt";
-  }
+#endif
   std::error_code ec;
   std::filesystem::create_directories(folder, ec);
   if (ec) return {};
+  return folder;
+}
+
+std::filesystem::path SavePath() {
+  auto folder = DataDirectory();
+  if (folder.empty()) return {};
   const auto file = folder / "favorites.txt";
+  if (std::getenv("MONO_TEST_PROFILE")) return file;
+  std::error_code ec;
   const auto legacy = folder.parent_path() / "GameBrowser" / "favorites.txt";
   if (!std::filesystem::exists(file, ec) && std::filesystem::exists(legacy, ec)) {
     std::filesystem::copy_file(legacy, file, std::filesystem::copy_options::skip_existing, ec);
     if (ec) return legacy;
   }
   return file;
+}
+
+std::filesystem::path ModePath() {
+  auto folder = DataDirectory();
+  return folder.empty() ? folder : folder / "render-mode.txt";
+}
+
+bool WantsUncapped() {
+  std::ifstream file(ModePath());
+  std::string name;
+  return std::getline(file, name) && name == "uncapped";
+}
+
+bool IsUncapped() {
+  return CefCommandLine::GetGlobalCommandLine()->HasSwitch("disable-frame-rate-limit");
 }
 
 std::set<std::string> Favorites() {
@@ -96,7 +131,9 @@ std::string Home() {
   html += R"HTML(<aside>
     <div><b>3D 벤치마크</b><p>상단 <kbd>Orbit</kbd>에서 30초 동안 성능을 측정해 보세요.</p></div>
     <div><b>게임 화면</b><p><kbd>F11</kbd> 전체 화면 전환 · <kbd>HUD</kbd> 프레임 간격</p></div>
-    </aside>)HTML";
+    </aside><p><kbd>Sync</kbd>는 화면 주사율에 맞춰 동작합니다. 상단 모드 버튼을 눌러
+    <kbd>Uncapped</kbd>를 선택하고 앱을 종료한 뒤 다시 열면 프레임 제한 해제를 시도합니다.
+    전력 소모와 발열이 늘어날 수 있습니다. 카트웹에서 부스터 사용 중 끊김이 생기면 Sync를 권장합니다.</p>)HTML";
   return "data:text/html;charset=utf-8;base64," +
          CefBase64Encode(html.data(), html.size()).ToString();
 }
@@ -186,6 +223,9 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     row->SetFlexForView(address_, 1);
     add(Open, "Play");
     add(Save, "Save");
+    add(Mode, IsUncapped() ? "Uncapped" : "Sync");
+    bar->GetViewForID(Mode)->AsButton()->SetTooltipText(
+        "화면 동기화 / 제한 해제 전환 · 앱을 완전히 종료하고 다시 열면 적용됩니다.");
     add(Meter, "HUD");
     add(Benchmark, "Orbit");
     add(Audio, "Mute");
@@ -248,6 +288,18 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     auto frame = browser->GetMainFrame();
     switch (button->GetID()) {
       case Focus: OnAccelerator(button->GetWindow(), Focus); break;
+      case Mode: {
+        const bool next = !WantsUncapped();
+        std::ofstream file(ModePath());
+        file << (next ? "uncapped" : "sync") << '\n';
+        file.close();
+        std::string label = next ? "Uncapped" : "Sync";
+        if (next != IsUncapped()) label += " (재시작)";
+        button->AsLabelButton()->SetText(file ? label : "Error");
+        button->GetWindow()->Layout();
+        view_->RequestFocus();
+        break;
+      }
       case Audio: {
         const bool muted = !browser->GetHost()->IsAudioMuted();
         browser->GetHost()->SetAudioMuted(muted);
@@ -279,7 +331,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
           if(old){old.remove();return}
           const hud=document.createElement('div');
           hud.id=id;hud.dataset.monoMeter='1';
-          hud.style.cssText='position:fixed;top:12px;right:12px;padding:8px 12px;background:#151812;color:#e3ffbd;z-index:2147483647;font:600 13px monospace;pointer-events:none';
+          hud.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:8px 12px;background:#151812;color:#e3ffbd;z-index:2147483647;font:600 13px monospace;pointer-events:none';
           (document.fullscreenElement||document.documentElement).append(hud);
           function move(){
             if(hud.isConnected)(document.fullscreenElement||document.documentElement).append(hud);
@@ -315,7 +367,10 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
               const rate=Math.round(intervals.length*1000/(t-start));
               const latency=input>=0 && t-inputTime<3000 ?
                 '   Key→rAF '+input.toFixed(1)+' ms' : '';
-              hud.textContent=rate+' rAF/s   P95 '+p95.toFixed(1)+' ms'+latency;
+              const peak=intervals[intervals.length-1];
+              hud.textContent=rate+' rAF/s   P95 '+p95.toFixed(1)+' ms   Max '+
+                peak.toFixed(1)+' ms'+latency;
+              hud.style.color=peak>33.33?'#ffd297':'#e3ffbd';
               intervals=[];start=t;
             }
             requestAnimationFrame(tick);
@@ -349,6 +404,14 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
 }  // namespace
 
 SimpleApp::SimpleApp() = default;
+void SimpleApp::OnBeforeCommandLineProcessing(
+    const CefString& process_type, CefRefPtr<CefCommandLine> command_line) {
+  if (!process_type.empty()) return;
+  if (WantsUncapped()) {
+    command_line->AppendSwitch("disable-frame-rate-limit");
+  }
+}
+
 void SimpleApp::OnContextInitialized() {
   CefWindow::CreateTopLevelWindow(new Shell());
 }
