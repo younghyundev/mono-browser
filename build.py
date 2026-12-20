@@ -45,6 +45,14 @@ if mac:
     replace(sample / "CMakeLists.txt", '"cefsimple Helper"', '"GameBrowser Helper"')
     for plist in (sample / "mac").glob("*plist.in"):
         replace(plist, "org.cef.cefsimple", "dev.younghyundev.gamebrowser")
+    replace(sample / "CMakeLists.txt", "  mac/English.lproj/MainMenu.xib", "  # Native menu")
+    replace(sample / "mac/Info.plist.in",
+            "<key>NSMainNibFile</key>\n\t<string>MainMenu</string>", "<!-- Native menu -->")
+    main = sample / "cefsimple_mac.mm"
+    code = main.read_text()
+    start = code.index("- (void)createApplication:(id)object {") + len("- (void)createApplication:(id)object {")
+    end = code.index("  // Set the delegate", start)
+    main.write_text(code[:start] + "\n" + Path("src/menu.inc").read_text() + code[end:])
 for source in Path("src").iterdir():
     if source.suffix in [".cc", ".h"]:
         shutil.copyfile(source, sample / source.name)

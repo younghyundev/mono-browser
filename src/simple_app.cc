@@ -1,0 +1,254 @@
+// Based on cefsimple. Copyright (c) 2013 The Chromium Embedded Framework Authors.
+// See CEF-LICENSE.txt.
+#include "tests/cefsimple/simple_app.h"
+#include "tests/cefsimple/simple_handler.h"
+#include "include/cef_parser.h"
+#include "include/cef_path_util.h"
+#include "include/views/cef_browser_view.h"
+#include "include/views/cef_box_layout.h"
+#include "include/views/cef_label_button.h"
+#include "include/views/cef_textfield.h"
+#include "include/views/cef_window.h"
+#include <filesystem>
+#include <fstream>
+#include <set>
+
+namespace {
+enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter };
+constexpr auto kPaper = 0xfff7f6f2;
+constexpr auto kInk = 0xff242620;
+
+std::string WebURL(std::string text) {
+  if (text.empty() || text.find_first_of("\r\n\t") != std::string::npos)
+    return {};
+  if (text.find("://") == std::string::npos)
+    text = "https://" + text;
+  CefURLParts parts;
+  if (!CefParseURL(text, parts) || !parts.host.length || parts.username.length ||
+      parts.password.length) return {};
+  auto scheme = CefString(&parts.scheme).ToString();
+  if (scheme != "https" && scheme != "http") return {};
+  return CefString(&parts.spec).ToString();
+}
+
+std::filesystem::path SavePath() {
+  CefString base;
+  if (!CefGetPath(PK_USER_DATA, base)) return {};
+  auto folder = std::filesystem::path(base.ToString16()) / "GameBrowser";
+  std::error_code ec;
+  std::filesystem::create_directories(folder, ec);
+  return ec ? std::filesystem::path() : folder / "favorites.txt";
+}
+
+std::set<std::string> Favorites() {
+  std::ifstream file(SavePath());
+  std::set<std::string> result;
+  std::string line;
+  while (std::getline(file, line))
+    if (!line.empty() && WebURL(line) == line) result.insert(line);
+  return result;
+}
+
+std::string Home() {
+  std::string html = R"HTML(<!doctype html><meta charset=utf-8>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
+  <title>GameBrowser</title><style>
+  body{background:#f7f6f2;color:#242620;font:16px system-ui;margin:12vh auto;width:min(82%,760px)}
+  header{font:bold 13px monospace;letter-spacing:2px;border-bottom:2px solid;padding-bottom:18px}
+  h1{font:500 46px system-ui;letter-spacing:-2px;margin:48px 0 24px}
+  a{display:block;color:inherit;text-decoration:none;border-top:1px solid #ccc;padding:18px 8px;overflow-wrap:anywhere}
+  a:hover{background:#dee8d4}p{color:#60645c;line-height:1.8}
+  </style><header>GAMEBROWSER</header><h1>즐겨찾기</h1>)HTML";
+  auto saved = Favorites();
+  if (saved.empty())
+    html += "<p>위 주소창에 게임 주소를 입력하고 Enter를 누르세요.<br>Save를 누르면 이곳에 게임이 추가됩니다.</p>";
+  for (const auto& url : saved) {
+    std::string safe;
+    for (char c : url) {
+      if (c == '&') safe += "&amp;";
+      else if (c == '"') safe += "&quot;";
+      else if (c == '<') safe += "&lt;";
+      else if (c == '>') safe += "&gt;";
+      else safe += c;
+    }
+    html += "<a href=\"" + safe + "\">" + safe + "</a>";
+  }
+  return "data:text/html;charset=utf-8;base64," +
+         CefBase64Encode(html.data(), html.size()).ToString();
+}
+
+class GameClient : public SimpleHandler {
+ public:
+  GameClient() : SimpleHandler(true) {}
+  void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                       const CefString& url) override {
+    if (!frame->IsMain()) return;
+    auto view = CefBrowserView::GetForBrowser(browser);
+    if (!view || !view->GetWindow()) return;
+    auto window = view->GetWindow();
+    auto address = window->GetViewForID(Address);
+    if (!address) return;
+    auto text = url.ToString();
+    if (text.starts_with("data:")) text.clear();
+    address->AsTextfield()->SetText(text);
+    auto save = window->GetViewForID(Save)->AsButton()->AsLabelButton();
+    save->SetEnabled(!WebURL(text).empty());
+    save->SetText(Favorites().count(text) ? "Remove" : "Save");
+  }
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int,
+                     const CefString&, const CefString&, WindowOpenDisposition,
+                     bool, const CefPopupFeatures&, CefWindowInfo&,
+                     CefRefPtr<CefClient>&, CefBrowserSettings&,
+                     CefRefPtr<CefDictionaryValue>&, bool*) override {
+    return true;
+  }
+};
+
+class GameView : public CefBrowserViewDelegate {
+ public:
+  cef_runtime_style_t GetBrowserRuntimeStyle() override {
+    return CEF_RUNTIME_STYLE_ALLOY;
+  }
+ private:
+  IMPLEMENT_REFCOUNTING(GameView);
+};
+
+class Shell : public CefWindowDelegate, public CefButtonDelegate,
+              public CefTextfieldDelegate {
+ public:
+  void OnWindowCreated(CefRefPtr<CefWindow> window) override {
+    CefBoxLayoutSettings layout;
+    layout.horizontal = false;
+    auto column = window->SetToBoxLayout(layout);
+    auto bar = CefPanel::CreatePanel(this);
+    layout.horizontal = true;
+    layout.inside_border_insets = CefInsets(7, 10, 7, 10);
+    layout.between_child_spacing = 4;
+    auto row = bar->SetToBoxLayout(layout);
+    bar->SetBackgroundColor(kPaper);
+    auto add = [&](int id, const char* title) {
+      auto b = CefLabelButton::CreateLabelButton(this, title);
+      b->SetID(id);
+      b->SetMinimumSize(CefSize(64, 34));
+      b->SetBackgroundColor(id == Open ? 0xffdce8cf : kPaper);
+      b->SetEnabledTextColors(kInk);
+      b->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+      bar->AddChildView(b);
+    };
+    add(Library, "Library");
+    add(Back, "Back");
+    add(Reload, "Reload");
+    address_ = CefTextfield::CreateTextfield(this);
+    address_->SetID(Address);
+    address_->SetPlaceholderText("https://");
+
+    bar->AddChildView(address_);
+    row->SetFlexForView(address_, 1);
+    add(Open, "Play");
+    add(Save, "Save");
+    add(Meter, "FPS");
+    window->AddChildView(bar);
+    view_ = CefBrowserView::CreateBrowserView(new GameClient(), Home(),
+                  CefBrowserSettings(), nullptr, nullptr, new GameView());
+    window->AddChildView(view_);
+    column->SetFlexForView(view_, 1);
+    window->SetTitle("GameBrowser");
+    window->Show();
+    address_->RequestFocus();
+  }
+
+  void Navigate() {
+    auto url = WebURL(address_->GetText().ToString());
+    if (url.empty()) {
+      address_->SelectAll(false);
+      address_->RequestFocus();
+      return;
+    }
+    view_->GetBrowser()->GetMainFrame()->LoadURL(url);
+    view_->RequestFocus();
+  }
+
+  using CefWindowDelegate::OnKeyEvent;
+  bool OnKeyEvent(CefRefPtr<CefTextfield>, const CefKeyEvent& event) override {
+    if (event.windows_key_code != 13 || event.type != KEYEVENT_RAWKEYDOWN)
+      return false;
+    Navigate();
+    return true;
+  }
+
+  void OnButtonPressed(CefRefPtr<CefButton> button) override {
+    auto browser = view_->GetBrowser();
+    auto frame = browser->GetMainFrame();
+    switch (button->GetID()) {
+      case Library: frame->LoadURL(Home()); break;
+      case Back: browser->GoBack(); break;
+      case Reload: browser->Reload(); break;
+      case Open: Navigate(); break;
+      case Save: {
+        auto url = WebURL(frame->GetURL().ToString());
+        if (url.empty()) break;
+        auto saved = Favorites();
+        if (!saved.erase(url)) saved.insert(url);
+        std::ofstream file(SavePath());
+        for (const auto& item : saved) file << item << '\n';
+        file.close();
+        button->AsLabelButton()->SetText(!file ? "Error" :
+                                        saved.count(url) ? "Remove" : "Save");
+        break;
+      }
+      case Meter:
+        frame->ExecuteJavaScript(R"JS((()=>{
+          const id='__gb_frame_meter';
+          const old=document.getElementById(id);
+          if(old){old.remove();return}
+          const hud=document.createElement('div');
+          hud.id=id;
+          hud.style.cssText='position:fixed;top:12px;right:12px;padding:8px 12px;background:#151812;color:#e3ffbd;z-index:2147483647;font:600 13px monospace;pointer-events:none';
+          document.documentElement.append(hud);
+          let start, frames=0;
+          function tick(t){
+            if(!hud.isConnected)return;
+            if(start===undefined)start=t;
+            else frames++;
+            if(t-start>=500){
+              const ms=(t-start)/frames;
+              hud.textContent=Math.round(1000/ms)+' rAF/s   '+ms.toFixed(1)+' ms';
+              frames=0;start=t;
+            }
+            requestAnimationFrame(tick);
+          }
+          requestAnimationFrame(tick);
+        })())JS", "", 1);
+        view_->RequestFocus();
+        break;
+    }
+  }
+
+  bool CanClose(CefRefPtr<CefWindow>) override {
+    return !view_ || !view_->GetBrowser() ||
+           view_->GetBrowser()->GetHost()->TryCloseBrowser();
+  }
+  void OnWindowDestroyed(CefRefPtr<CefWindow>) override {
+    view_ = nullptr;
+    address_ = nullptr;
+  }
+  CefSize GetPreferredSize(CefRefPtr<CefView> view) override {
+    return view->AsPanel() && view->AsPanel()->AsWindow() ? CefSize(1280, 800) : CefSize();
+  }
+  cef_runtime_style_t GetWindowRuntimeStyle() override {
+    return CEF_RUNTIME_STYLE_ALLOY;
+  }
+ private:
+  CefRefPtr<CefBrowserView> view_;
+  CefRefPtr<CefTextfield> address_;
+  IMPLEMENT_REFCOUNTING(Shell);
+};
+}  // namespace
+
+SimpleApp::SimpleApp() = default;
+void SimpleApp::OnContextInitialized() {
+  CefWindow::CreateTopLevelWindow(new Shell());
+}
+CefRefPtr<CefClient> SimpleApp::GetDefaultClient() {
+  return SimpleHandler::GetInstance();
+}
