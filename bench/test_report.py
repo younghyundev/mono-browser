@@ -1,7 +1,7 @@
 import math
 import unittest
 from report import metrics
-from boost import segment
+from boost import segment, longest_slow_run
 
 class FrameMetrics(unittest.TestCase):
     def test_constant(self):
@@ -24,6 +24,17 @@ class SegmentMetrics(unittest.TestCase):
 
     def test_duplicate_clock_samples(self):
         self.assertEqual(segment([0, 10, 10, 20], 0, 20), (100, 10))
+
+    def test_adjacent_slow_frames(self):
+        self.assertAlmostEqual(longest_slow_run([0, 18, 18, 32.8, 34], 0, 34, 8), 32.8)
+
+    def test_budget_match_ends_run(self):
+        self.assertEqual(longest_slow_run([-10, 5, 13, 35, 40], 0, 30, 8), 22)
+
+    def test_invalid_budget(self):
+        for budget in (0, -1, math.nan, math.inf):
+            with self.assertRaises(ValueError):
+                longest_slow_run([0, 10], 0, 10, budget)
 
     def test_reject_invalid_timing(self):
         for samples in ([], [5, 10], [0, 20, 10], [0, math.nan, 10]):

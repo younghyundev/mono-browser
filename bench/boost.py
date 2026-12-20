@@ -1,4 +1,5 @@
 """Summarize passive animation-frame timings relative to a boost input."""
+import argparse
 import csv
 import json
 import math
@@ -30,10 +31,25 @@ def segment(times, start, end):
     return 1000 / mean(deltas), peak
 
 
-def summarize(traces, stream):
+def longest_slow_run(times, start, end, budget):
+    """Sum consecutive over-budget intervals in a validated segment."""
+    if not math.isfinite(budget) or budget <= 0:
+        raise ValueError("invalid frame budget")
+    longest = current = 0
+    for left, right in zip(times, times[1:]):
+        if left >= end or right <= start or right == left:
+            continue
+        delta = right - left
+        current = current + delta if delta > budget else 0
+        longest = max(current, longest)
+    return longest
+
+
+def summarize(traces, stream, budget=None):
     writer = csv.writer(stream, lineterminator="\n")
+    extra = [] if budget is None else ["budget_ms", "longest_slow_run_ms"]
     writer.writerow(["run", "segment", "raf_hz", "max_interval_ms",
-                     "run_dispatch_ms", "run_key_to_raf_ms"])
+                     "run_dispatch_ms", "run_key_to_raf_ms", *extra])
     for path in traces:
         trace = json.loads(path.read_text())
         samples = trace["latency"]
@@ -43,8 +59,14 @@ def summarize(traces, stream):
         inputs = [median(column) for column in zip(*samples)]
         for name, window in WINDOWS.items():
             values = [*segment(trace["frames"], *window), *inputs]
+            if budget is not None:
+                values.extend([budget, longest_slow_run(trace["frames"], *window, budget)])
             writer.writerow([path.stem, name, *(round(n, 2) for n in values)])
 
 
 if __name__ == "__main__":
-    summarize([Path(arg) for arg in sys.argv[1:]], sys.stdout)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--budget-ms", type=float, help="Report consecutive gaps above this duration")
+    parser.add_argument("traces", type=Path, nargs="+")
+    args = parser.parse_args()
+    summarize(args.traces, sys.stdout, args.budget_ms)
