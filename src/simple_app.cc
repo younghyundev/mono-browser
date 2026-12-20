@@ -17,7 +17,7 @@
 #include <set>
 
 namespace {
-enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter, Benchmark };
+enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter, Benchmark, Audio, Focus, Toolbar };
 constexpr auto kPaper = 0xfff7f6f2;
 constexpr auto kInk = 0xff242620;
 
@@ -67,12 +67,18 @@ std::string Home() {
   std::string html = R"HTML(<!doctype html><meta charset=utf-8>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
   <title>Mono Browser</title><style>
-  body{background:#f7f6f2;color:#242620;font:16px system-ui;margin:12vh auto;width:min(82%,760px)}
-  header{font:bold 13px monospace;letter-spacing:2px;border-bottom:2px solid;padding-bottom:18px}
-  h1{font:500 46px system-ui;letter-spacing:-2px;margin:48px 0 24px}
+  *{box-sizing:border-box}
+  body{background:#f7f6f2;color:#232720;font:16px system-ui;margin:9vh auto;width:min(84%,880px)}
+  header,aside{display:flex;justify-content:space-between;align-items:center}
+  header{font:600 13px ui-monospace,monospace;letter-spacing:2px;border-bottom:2px solid;padding-bottom:20px}
+  header span{letter-spacing:0;color:#62695b;font-weight:400}
+  h1{font:600 clamp(32px,5vw,54px) system-ui;letter-spacing:-2px;margin:50px 0 24px}
   a{display:block;color:inherit;text-decoration:none;border-top:1px solid #ccc;padding:18px 8px;overflow-wrap:anywhere}
-  a:hover{background:#dee8d4}p{color:#60645c;line-height:1.8}
-  </style><header>MONO BROWSER</header><h1>즐겨찾기</h1>)HTML";
+  a:hover,a:focus-visible{background:#dee8d4}p{color:#54594e;line-height:1.8}
+  aside{border-top:1px solid #c3c7be;margin-top:60px;gap:24px;flex-wrap:wrap;padding-top:22px}
+  aside p{font-size:14px;margin:5px 0}b{font-weight:600}
+  kbd{font:13px ui-monospace,monospace;border:1px solid #c3c7be;border-radius:4px;padding:2px 5px}
+  </style><header>MONO BROWSER<span>01 / LIBRARY</span></header><h1>즐겨찾기</h1>)HTML";
   auto saved = Favorites();
   if (saved.empty())
     html += "<p>위 주소창에 게임 주소를 입력하고 Enter를 누르세요.<br>Save를 누르면 이곳에 게임이 추가됩니다.</p>";
@@ -87,6 +93,10 @@ std::string Home() {
     }
     html += "<a href=\"" + safe + "\">" + safe + "</a>";
   }
+  html += R"HTML(<aside>
+    <div><b>3D 벤치마크</b><p>상단 <kbd>Orbit</kbd>에서 30초 동안 성능을 측정해 보세요.</p></div>
+    <div><b>게임 화면</b><p><kbd>F11</kbd> 전체 화면 전환 · <kbd>HUD</kbd> 프레임 간격</p></div>
+    </aside>)HTML";
   return "data:text/html;charset=utf-8;base64," +
          CefBase64Encode(html.data(), html.size()).ToString();
 }
@@ -94,6 +104,10 @@ std::string Home() {
 class GameClient : public SimpleHandler {
  public:
   GameClient() : SimpleHandler(true) {}
+  void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool full) override {
+    auto view = CefBrowserView::GetForBrowser(browser);
+    if (view && view->GetWindow()) view->GetWindow()->SetFullscreen(full);
+  }
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                        const CefString& url) override {
     if (!frame->IsMain()) return;
@@ -135,6 +149,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     layout.horizontal = false;
     auto column = window->SetToBoxLayout(layout);
     auto bar = CefPanel::CreatePanel(this);
+    bar->SetID(Toolbar);
     layout.horizontal = true;
     layout.inside_border_insets = CefInsets(7, 10, 7, 10);
     layout.between_child_spacing = 4;
@@ -162,6 +177,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     add(Save, "Save");
     add(Meter, "HUD");
     add(Benchmark, "Orbit");
+    add(Audio, "Mute");
+    add(Focus, "F11");
     window->AddChildView(bar);
     auto start = Home();
     auto flags = CefCommandLine::GetGlobalCommandLine();
@@ -174,9 +191,24 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
                   CefBrowserSettings(), nullptr, nullptr, new GameView());
     window->AddChildView(view_);
     column->SetFlexForView(view_, 1);
+    view_->SetPreferAccelerators(true);
+    window->SetAccelerator(Focus, 0x7A, false, false, false, true);
     window->SetTitle("Mono Browser");
     window->Show();
     address_->RequestFocus();
+  }
+
+  void OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool completed) override {
+    if (!completed) return;
+    window->GetViewForID(Toolbar)->SetVisible(!window->IsFullscreen());
+    window->Layout();
+    view_->RequestFocus();
+  }
+
+  bool OnAccelerator(CefRefPtr<CefWindow> window, int command) override {
+    if (command != Focus) return false;
+    window->SetFullscreen(!window->IsFullscreen());
+    return true;
   }
 
   void Navigate() {
@@ -202,6 +234,14 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     auto browser = view_->GetBrowser();
     auto frame = browser->GetMainFrame();
     switch (button->GetID()) {
+      case Focus: OnAccelerator(button->GetWindow(), Focus); break;
+      case Audio: {
+        const bool muted = !browser->GetHost()->IsAudioMuted();
+        browser->GetHost()->SetAudioMuted(muted);
+        button->AsLabelButton()->SetText(muted ? "Unmute" : "Mute");
+        view_->RequestFocus();
+        break;
+      }
       case Benchmark: frame->LoadURL(kOrbit); break;
       case Library: frame->LoadURL(Home()); break;
       case Back: browser->GoBack(); break;
@@ -221,16 +261,23 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       }
       case Meter:
         frame->ExecuteJavaScript(R"JS((()=>{
-          const id='__gb_frame_meter';
-          const old=document.getElementById(id);
+          const id='__mono_frame_meter';
+          const old=document.querySelector('[data-mono-meter]');
           if(old){old.remove();return}
           const hud=document.createElement('div');
-          hud.id=id;
+          hud.id=id;hud.dataset.monoMeter='1';
           hud.style.cssText='position:fixed;top:12px;right:12px;padding:8px 12px;background:#151812;color:#e3ffbd;z-index:2147483647;font:600 13px monospace;pointer-events:none';
-          document.documentElement.append(hud);
+          (document.fullscreenElement||document.documentElement).append(hud);
+          function move(){
+            if(hud.isConnected)(document.fullscreenElement||document.documentElement).append(hud);
+          }
+          document.addEventListener('fullscreenchange',move);
           let start, frames=0;
           function tick(t){
-            if(!hud.isConnected)return;
+            if(!hud.isConnected){
+              document.removeEventListener('fullscreenchange',move);
+              return;
+            }
             if(start===undefined)start=t;
             else frames++;
             if(t-start>=500){

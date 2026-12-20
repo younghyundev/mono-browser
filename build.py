@@ -59,16 +59,17 @@ if mac:
     replace(sample / "mac/Info.plist.in",
             "<key>NSMainNibFile</key>\n\t<string>MainMenu</string>", "<!-- Native menu -->")
     main = sample / "cefsimple_mac.mm"
-    replace(main, "    CefSettings settings;\n", """    CefSettings settings{};
+    code = main.read_text()
+    settings = code.index("    CefSettings settings")
+    next_block = code.index("    // When generating projects", settings)
+    code = code[:settings] + """    CefSettings settings{};
     NSURL* support = [[NSFileManager defaultManager]
         URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
     NSURL* cache = [support URLByAppendingPathComponent:@"Mono Browser/CEF"];
-    CefString(&settings.root_cache_path) = cache.path.UTF8String;
-""")
-    replace(main, "    CefString(&settings.root_cache_path) = cache.path.UTF8String;",
-            """    NSString* testRoot = NSProcessInfo.processInfo.environment[@"MONO_TEST_PROFILE"];
-    CefString(&settings.root_cache_path) = (testRoot.isAbsolutePath ? testRoot : cache.path).UTF8String;""")
-    code = main.read_text()
+    NSString* testRoot = NSProcessInfo.processInfo.environment[@"MONO_TEST_PROFILE"];
+    CefString(&settings.root_cache_path) = (testRoot.isAbsolutePath ? testRoot : cache.path).UTF8String;
+
+""" + code[next_block:]
     start = code.index("- (void)createApplication:(id)object {") + len("- (void)createApplication:(id)object {")
     end = code.index("  // Set the delegate", start)
     main.write_text(code[:start] + "\n" + Path("src/menu.inc").read_text() + code[end:])

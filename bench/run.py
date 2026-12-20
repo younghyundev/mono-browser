@@ -6,7 +6,7 @@ import secrets
 import subprocess
 import tempfile
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = Path(__file__).resolve().parent
 APPS = {
@@ -21,6 +21,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path != self.server.token:
             return self.send_error(404)
+        print("Loaded scene", flush=True)
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -31,13 +32,14 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         if self.path != self.server.token or not 0 < length <= 500000:
             return self.send_error(400)
-        self.server.result = json.loads(self.rfile.read(length))
+        payload = json.loads(self.rfile.read(length))
         self.send_response(204)
         self.end_headers()
+        self.server.result = payload
 
 def run(app):
-    with tempfile.TemporaryDirectory() as temp, HTTPServer(("127.0.0.1", 0), Handler) as server:
-        server.timeout = 1
+    with tempfile.TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.timeout = 0.25
         server.token = "/run/" + secrets.token_urlsafe(24)
         server.result = None
         url = f"http://127.0.0.1:{server.server_port}{server.token}"
@@ -47,7 +49,7 @@ def run(app):
         else:
             args += ["--user-data-dir=" + temp, "--window-size=1280,800", "--app=" + url]
         proc = subprocess.Popen(args, env=dict(os.environ, MONO_TEST_PROFILE=temp),
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                stdout=subprocess.DEVNULL, stderr=None)
         try:
             end = time.monotonic() + 75
             while not server.result and time.monotonic() < end and proc.poll() is None:
