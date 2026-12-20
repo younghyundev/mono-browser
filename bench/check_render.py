@@ -3,6 +3,7 @@
 Optional macOS diagnostic. Install websocket-client into the build venv first.
 The driver uses only its own temporary profiles and loopback DevTools targets.
 """
+import argparse
 import json
 import os
 from pathlib import Path
@@ -41,16 +42,18 @@ CHECK = """
 })()
 """
 
-def check(name, exe):
+def check(name, exe, *, one_x=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     with tempfile.TemporaryDirectory() as profile:
-        args = [str(exe), "--mute-audio", "--no-first-run", "--no-default-browser-check",
+        args = [str(exe), "--mute-audio", "--disable-audio-output", "--no-first-run", "--no-default-browser-check",
                 "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
                 "--disable-background-timer-throttling", f"--remote-debugging-port={port}"]
         if name == "Mono":
             args.append("--orbit")
+            if one_x:
+                (Path(profile) / "render-mode.txt").write_text("uncapped-1x\n")
         else:
             args.extend(["--user-data-dir=" + profile, "--app=" + (HERE / "orbit.html").as_uri()])
         proc = subprocess.Popen(args, env=dict(os.environ, MONO_TEST_PROFILE=profile),
@@ -75,6 +78,10 @@ def check(name, exe):
                         if "error" in response:
                             raise RuntimeError(response["error"])
                         return response["result"]
+            if one_x:
+                scale = call("Runtime.evaluate", expression="devicePixelRatio")["result"]["value"]
+                if scale != 1:
+                    raise RuntimeError(f"Expected 1x before emulation, got {scale}")
             call("Emulation.setDeviceMetricsOverride",width=960,height=640,deviceScaleFactor=1,mobile=False)
             time.sleep(1)
             result = call("Runtime.evaluate", expression=CHECK, returnByValue=True)
@@ -94,6 +101,13 @@ def check(name, exe):
                 proc.wait()
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--one-x", action="store_true",
+                        help="Check saved Uncapped 1x and Orbit WebGL output on macOS")
+    if parser.parse_args().one_x:
+        data = check("Mono", APPS["Mono"], one_x=True)
+        print("Uncapped 1x DPR and WebGL passed", [r["lit"] for r in data["rows"]])
+        raise SystemExit
     folder = HERE / "runs" / ("pixels-" + time.strftime("%Y%m%d-%H%M%S"))
     folder.mkdir(parents=True)
     print(folder, flush=True)
