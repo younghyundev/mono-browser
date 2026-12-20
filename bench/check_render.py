@@ -60,7 +60,7 @@ def check_density(call):
         const hud = document.getElementById('__mono_frame_meter');
         const rect = hud.getBoundingClientRect();
         if (!hud.textContent.includes('rAF/s') || rect.left < 0 || rect.right > innerWidth ||
-            Math.abs(rect.left + rect.width / 2 - innerWidth / 2) > 1) return false;
+            Math.abs(rect.left + rect.width / 2 - document.documentElement.clientWidth / 2) > 1) return false;
         window.addEventListener('click', e => {
             window.testClick = [e.clientX, e.clientY, e.target === hud];
             e.preventDefault();
@@ -69,7 +69,11 @@ def check_density(call):
         return true;
     })()""")
     if not ready:
-        raise RuntimeError("HUD missing or misaligned")
+        details = evaluate("""(() => {
+            const hud = document.getElementById('__mono_frame_meter');
+            return [innerWidth, innerHeight, hud?.textContent, hud?.getBoundingClientRect().toJSON()];
+        })()""")
+        raise RuntimeError(f"HUD missing or misaligned {details}")
     for kind in ("mousePressed", "mouseReleased"):
         call("Input.dispatchMouseEvent", type=kind, x=530, y=24, button="left", clickCount=1)
     if evaluate("window.testClick") != [530, 24, False]:
