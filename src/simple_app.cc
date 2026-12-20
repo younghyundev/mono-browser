@@ -17,7 +17,7 @@
 #include <set>
 
 namespace {
-enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter, Benchmark, Audio, Focus, Mode, Toolbar };
+enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter, Benchmark, Audio, Focus, Mode, Compact, Toolbar };
 constexpr auto kPaper = 0xfff7f6f2;
 constexpr auto kInk = 0xff242620;
 
@@ -259,6 +259,9 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
 #else
         "화면 동기화 / 제한 해제 전환 · 앱을 완전히 종료하고 다시 열면 적용됩니다.");
 #endif
+    add(Compact, "Compact");
+    bar->GetViewForID(Compact)->AsButton()->SetTooltipText(
+        "창 모드에서 게임 영역을 864×486으로 조정합니다. Restore로 이전 창 크기로 돌아갑니다.");
     add(Meter, "HUD");
     add(Benchmark, "Orbit");
     add(Audio, "Mute");
@@ -281,6 +284,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     window->SetAccelerator(Focus, 0x7A, false, false, false, true);
     window->SetTitle("Mono Browser");
     window->Show();
+    if (flags->HasSwitch("compact")) ToggleCompact(window);
     address_->RequestFocus();
   }
 
@@ -295,6 +299,31 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     if (command != Focus) return false;
     window->SetFullscreen(!window->IsFullscreen());
     return true;
+  }
+
+  void ToggleCompact(CefRefPtr<CefWindow> window) {
+    if (window->IsFullscreen() || window->IsMaximized()) return;
+    auto button = window->GetViewForID(Compact)->AsButton()->AsLabelButton();
+    if (restore_bounds_.width > 0) {
+      window->SetBounds(restore_bounds_);
+      restore_bounds_ = CefRect();
+      button->SetText("Compact");
+    } else {
+      // Compute the frame and toolbar overhead in DIPs on this platform.
+      window->Layout();
+      const auto game = view_->GetSize();
+      if (game.width <= 0 || game.height <= 0) return;
+      restore_bounds_ = window->GetBounds();
+      auto target = restore_bounds_;
+      target.width += 864 - game.width;
+      target.height += 486 - game.height;
+      target.x += (restore_bounds_.width - target.width) / 2;
+      target.y += (restore_bounds_.height - target.height) / 2;
+      window->SetBounds(target);
+      button->SetText("Restore");
+    }
+    window->Layout();
+    view_->RequestFocus();
   }
 
   void Navigate() {
@@ -321,6 +350,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     auto frame = browser->GetMainFrame();
     switch (button->GetID()) {
       case Focus: OnAccelerator(button->GetWindow(), Focus); break;
+      case Compact: ToggleCompact(button->GetWindow()); break;
       case Mode: {
         const auto next = NextMode(SavedMode());
         std::ofstream file(ModePath());
@@ -441,6 +471,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     return CEF_RUNTIME_STYLE_ALLOY;
   }
  private:
+  CefRect restore_bounds_;
   CefRefPtr<CefBrowserView> view_;
   CefRefPtr<CefTextfield> address_;
   IMPLEMENT_REFCOUNTING(Shell);

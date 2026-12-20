@@ -42,7 +42,7 @@ CHECK = """
 })()
 """
 
-def check(name, exe, *, one_x=False):
+def check(name, exe, *, one_x=False, compact=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -52,6 +52,8 @@ def check(name, exe, *, one_x=False):
                 "--disable-background-timer-throttling", f"--remote-debugging-port={port}"]
         if name == "Mono":
             args.append("--orbit")
+            if compact:
+                args.append("--compact")
             if one_x:
                 (Path(profile) / "render-mode.txt").write_text("uncapped-1x\n")
         else:
@@ -82,15 +84,16 @@ def check(name, exe, *, one_x=False):
                 scale = call("Runtime.evaluate", expression="devicePixelRatio")["result"]["value"]
                 if scale != 1:
                     raise RuntimeError(f"Expected 1x before emulation, got {scale}")
-            call("Emulation.setDeviceMetricsOverride",width=960,height=640,deviceScaleFactor=1,mobile=False)
+            if not compact:
+                call("Emulation.setDeviceMetricsOverride",width=960,height=640,deviceScaleFactor=1,mobile=False)
             time.sleep(1)
             result = call("Runtime.evaluate", expression=CHECK, returnByValue=True)
             ws.close()
             if "exceptionDetails" in result:
                 raise RuntimeError(result["exceptionDetails"]["text"])
             data = result["result"]["value"]
-            if data["size"] != [960,640]:
-                raise RuntimeError("Viewport did not match")
+            if data["size"] != ([864,486] if compact else [960,640]):
+                raise RuntimeError(f"Unexpected viewport {data['size']}")
             return data
         finally:
             proc.terminate()
@@ -104,9 +107,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--one-x", action="store_true",
                         help="Check saved Uncapped 1x and Orbit WebGL output on macOS")
-    if parser.parse_args().one_x:
-        data = check("Mono", APPS["Mono"], one_x=True)
-        print("Uncapped 1x DPR and WebGL passed", [r["lit"] for r in data["rows"]])
+    parser.add_argument("--compact", action="store_true",
+                        help="Check native compact viewport without DevTools emulation")
+    options = parser.parse_args()
+    if options.one_x or options.compact:
+        data = check("Mono", APPS["Mono"], one_x=options.one_x, compact=options.compact)
+        print("Viewport and WebGL passed", data["size"], [r["lit"] for r in data["rows"]])
         raise SystemExit
     folder = HERE / "runs" / ("pixels-" + time.strftime("%Y%m%d-%H%M%S"))
     folder.mkdir(parents=True)
