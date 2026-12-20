@@ -193,6 +193,10 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     window->AddChildView(bar);
     auto start = Home();
     auto flags = CefCommandLine::GetGlobalCommandLine();
+    if (flags->HasSwitch("url")) {
+      auto url = WebURL(flags->GetSwitchValue("url").ToString());
+      if (!url.empty()) start = url;
+    }
     if (flags->HasSwitch("orbit")) start = kOrbit;
     if (std::getenv("MONO_TEST_PROFILE") && flags->HasSwitch("mono-benchmark"))
       start = std::string(kOrbit) + "#auto";
