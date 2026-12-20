@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbit · Mono Browser</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1015;color:#ecf3f6;font:15px system-ui,sans-serif}
+main{max-width:1200px;width:92%;margin:4vh auto}
+header,footer,.stage,.metrics{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{padding-bottom:20px}h1{margin:0;font-size:26px;letter-spacing:-1px}
+small,dt,footer,.stage{font:12px ui-monospace,monospace;letter-spacing:.05em;color:#a4b4bf}
+small{color:#a6efd5}button{border:0;padding:11px 20px;background:#a6efd5;color:#11221f;font:600 14px system-ui;cursor:pointer;border-radius:5px}
+button:disabled{cursor:default;opacity:.55}
+canvas{display:block;width:100%;max-height:50vh;object-fit:contain;background:#06090e}
+.stage{padding:14px 0}.track{height:3px;background:#202b34}.track div{height:100%;background:#a6efd5;width:0}
+.metrics{padding:20px 0;margin:0;border-bottom:1px solid #29343a}
+dd{font:500 clamp(18px,3.1vw,38px) ui-monospace,monospace;margin:6px 0 0}
+footer{padding-top:16px;line-height:1.6;flex-wrap:wrap}
+</style>
+<main>
+<header><div><small>MONO / WEBGL 2</small><h1>Orbit</h1></div><button id="run">벤치마크 시작</button></header>
+<canvas width="1280" height="720"></canvas>
+<div class="stage"><span id="phase">준비 중</span><span id="scene"></span></div>
+<div class="track"><div id="progress"></div></div>
+<dl class="metrics">
+<div><dt>AVG · rAF/s</dt><dd>—</dd></div><div><dt>1% LOW · rAF/s</dt><dd>—</dd></div>
+<div><dt>P95 · ms</dt><dd>—</dd></div><div><dt>P99 · ms</dt><dd>—</dd></div>
+<div><dt>&gt;33.3 ms</dt><dd>—</dd></div>
+</dl>
+<footer><span id="gpu"></span><span>화면 갱신 간격 기준 · 워밍업 3초 + 측정 12초 × 2단계</span></footer>
+</main>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const auto=location.protocol==='http:' && location.hostname==='127.0.0.1' && location.pathname.startsWith('/run/');
+const send=data=>auto && fetch(location.pathname,{method:'POST',body:JSON.stringify(data)});
+function fail(message){
+  $('#phase').textContent=message;
+  $('#run').disabled=false;
+  send({error:message});
+}
+window.onerror=(_,src,line,col,e)=>fail(String(e||_))
+const canvas=$('canvas'),gl=canvas.getContext('webgl2',{antialias:false,alpha:false});
+if(!gl)throw Error('WebGL 2를 사용할 수 없습니다.');
+const info=gl.getExtension('WEBGL_debug_renderer_info');
+const renderer=gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
+$('#gpu').textContent=renderer;
+const program=gl.createProgram();
+function shader(type,src){
+  const sh=gl.createShader(type);
+  gl.shaderSource(sh,'#version 300 es\n'+src);
+  gl.compileShader(sh);
+  if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+  gl.attachShader(program,sh);
+}
+shader(gl.VERTEX_SHADER,`
+precision highp float;
+layout(location=0) in vec3 point;
+uniform float t;
+out vec3 pos;
+flat out float mineral;
+mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+float hash(float n){return fract(sin(n*37.13)*43758.54);}
+void main(){
+  float i=float(gl_InstanceID)+1.;
+  float seed=hash(i), angle=i*2.399963+t*.09;
+  float z=mod(hash(i+87.)*95.-t*4.,95.)+3.;
+  float radius=3.5+21.*hash(i+150.);
+  vec3 center=vec3(radius*cos(angle),radius*sin(angle)*.52,-z);
+  center.xy=rot(.38+.16*sin(t*.28))*center.xy;
+  vec3 p=point*(.18+seed*seed*.92);
+  p.xz=rot(t*(.2+seed)+i)*p.xz;
+  p.yz=rot(angle)*p.yz;
+  pos=p+center;
+  mineral=hash(i+21.);
+  gl_Position=vec4(pos.x*.92,pos.y*1.635,-pos.z*1.002-.2,-pos.z);
+}`);
+shader(gl.FRAGMENT_SHADER,`
+precision highp float;
+in vec3 pos;
+flat in float mineral;
+out vec4 color;
+void main(){
+  vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
+  vec3 v=normalize(-pos);
+  float diffuse=max(dot(n,normalize(vec3(.5,.8,-.2))),0.);
+  float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
+  vec3 stone=mix(vec3(.22,.44,.64),vec3(.52,.89,.8),mineral);
+  if(mineral>.94)stone=vec3(1.,.56,.26);
+  vec3 light=stone*(.14+diffuse)+rim*vec3(.2,.48,.59);
+  color=vec4(mix(light,vec3(.035,.066,.09),smoothstep(12.,100.,-pos.z)),1.);
+}`);
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+const timeLocation=gl.getUniformLocation(program,'t');
+const verts=[];
+function sphere(a,b){
+  const x=Math.cos(a)*Math.cos(b),y=Math.sin(b),z=Math.sin(a)*Math.cos(b);
+  const r=.9+.1*Math.sin(7*x+3*z)*Math.cos(y*5);
+  return [x*r,y*r*.83,z*r];
+}
+for(let i=0;i<16;i++)for(let j=-4;j<4;j++){
+  const step=Math.PI/8, p=(x,y)=>sphere((i+x)*step,(j+y)*step);
+  if(j!==-4)verts.push(...p(0,0),...p(0,1),...p(1,0));
+  if(j!==3)verts.push(...p(1,0),...p(0,1),...p(1,1));
+}
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
+gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+gl.enableVertexAttribArray(0);
+gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+gl.clearColor(.035,.066,.09,1);
+function draw(t,count){
+  gl.uniform1f(timeLocation,t);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.drawArraysInstanced(gl.TRIANGLES,0,verts.length/3,count);
+}
+function stats(raw){
+  const a=raw.slice().sort((x,y)=>x-y),avg=x=>x.reduce((s,d)=>s+d,0)/x.length;
+  return [1000/avg(a),1000/avg(a.slice(-Math.ceil(.01*a.length))),
+          a[Math.ceil(.95*a.length)-1],a[Math.ceil(.99*a.length)-1],
+          a.filter(x=>x>1000/30+.05).length];
+}
+function display(raw){
+  const values=stats(raw);
+  document.querySelectorAll('dd').forEach((el,i)=>el.textContent=values[i].toFixed(i===4?0:1));
+}
+const tests=[[1280,720,960],[1920,1080,4800]];
+function configure([w,h,n]){
+  canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);
+  if(gl.drawingBufferWidth!==w||gl.drawingBufferHeight!==h)throw Error('렌더 크기 오류');
+  $('#scene').textContent=w+' × '+h+'  /  '+(verts.length/9*n).toLocaleString()+' triangles';
+}
+function start(){
+  $('#run').disabled=true;
+  const results=[];
+  let interrupted=false;
+  function monitor(){if(document.hidden)interrupted=true}
+  document.addEventListener('visibilitychange',monitor);
+  function stage(index){
+    const spec=tests[index];configure(spec);
+    let startTime,prev,measured,last=-1;
+    const raw=[];
+    function tick(t){
+      if(interrupted||document.hidden||gl.isContextLost()){
+        document.removeEventListener('visibilitychange',monitor);
+        return fail('측정 중단 · 창을 화면에 유지하고 다시 시도하세요.');
+      }
+      startTime??=t;
+      const elapsed=t-startTime;
+      draw(elapsed/1000,spec[2]);
+      if(elapsed>=3000){
+        measured??=t;
+        if(prev!==undefined && t>prev)raw.push(t-prev);
+        prev=t;
+      }
+      if(elapsed-last>=500){
+        last=elapsed;
+        $('#phase').textContent=(index+1)+'/2 · '+(measured===undefined?'워밍업':'측정 중')+' · '+Math.floor(elapsed/1000)+'s';
+        $('#progress').style.width=Math.min(100,50*(index+elapsed/15000))+'%';
+        if(raw.length)display(raw);
+      }
+      if(measured===undefined||t-measured<12000)return requestAnimationFrame(tick);
+      if(!raw.length||gl.getError()!==gl.NO_ERROR)throw Error('유효한 렌더링 결과가 없습니다.');
+      results.push({spec,raw});
+      display(raw);
+      if(index+1<tests.length)return stage(index+1);
+      document.removeEventListener('visibilitychange',monitor);
+      $('#progress').style.width='100%';
+      $('#phase').textContent='완료 · 720p 평균 '+stats(results[0].raw)[0].toFixed(1)+' rAF/s · 아래는 1080p 결과';
+      $('#run').disabled=false;
+      send({renderer,results,dpr:devicePixelRatio,viewport:[innerWidth,innerHeight],ua:navigator.userAgent});
+    }
+    requestAnimationFrame(tick);
+  }
+  stage(0);
+}
+configure(tests[0]);draw(0,960);
+$('#phase').textContent='준비 완료 · 2단계 / 약 30초';
+$('#run').onclick=start;
+if(auto)start();
+</script>
+</html>

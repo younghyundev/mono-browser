@@ -3,6 +3,9 @@
 #include "tests/cefsimple/simple_app.h"
 #include "tests/cefsimple/simple_handler.h"
 #include "include/cef_parser.h"
+#include "include/cef_command_line.h"
+#include "tests/cefsimple/orbit.h"
+#include <cstdlib>
 #include "include/cef_path_util.h"
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_box_layout.h"
@@ -14,7 +17,7 @@
 #include <set>
 
 namespace {
-enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter };
+enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter, Benchmark };
 constexpr auto kPaper = 0xfff7f6f2;
 constexpr auto kInk = 0xff242620;
 
@@ -35,6 +38,10 @@ std::filesystem::path SavePath() {
   CefString base;
   if (!CefGetPath(PK_USER_DATA, base)) return {};
   auto folder = std::filesystem::path(base.ToString16()) / "Mono Browser";
+  if (const char* test = std::getenv("MONO_TEST_PROFILE")) {
+    if (std::filesystem::path(test).is_absolute())
+      return std::filesystem::path(test) / "favorites.txt";
+  }
   std::error_code ec;
   std::filesystem::create_directories(folder, ec);
   if (ec) return {};
@@ -153,9 +160,17 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     row->SetFlexForView(address_, 1);
     add(Open, "Play");
     add(Save, "Save");
-    add(Meter, "FPS");
+    add(Meter, "HUD");
+    add(Benchmark, "Orbit");
     window->AddChildView(bar);
-    view_ = CefBrowserView::CreateBrowserView(new GameClient(), Home(),
+    auto start = Home();
+    auto flags = CefCommandLine::GetGlobalCommandLine();
+    if (flags->HasSwitch("orbit")) start = kOrbit;
+    if (std::getenv("MONO_TEST_PROFILE")) {
+      auto test = WebURL(flags->GetSwitchValue("mono-test-url").ToString());
+      if (test.starts_with("http://127.0.0.1:")) start = test;
+    }
+    view_ = CefBrowserView::CreateBrowserView(new GameClient(), start,
                   CefBrowserSettings(), nullptr, nullptr, new GameView());
     window->AddChildView(view_);
     column->SetFlexForView(view_, 1);
@@ -187,6 +202,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     auto browser = view_->GetBrowser();
     auto frame = browser->GetMainFrame();
     switch (button->GetID()) {
+      case Benchmark: frame->LoadURL(kOrbit); break;
       case Library: frame->LoadURL(Home()); break;
       case Back: browser->GoBack(); break;
       case Reload: browser->Reload(); break;
