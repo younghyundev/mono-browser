@@ -1,0 +1,57 @@
+"""Build GameBrowser against a pinned CEF binary distribution."""
+from pathlib import Path
+import hashlib
+import os
+import platform
+import shutil
+import subprocess
+import tarfile
+import urllib.request
+
+ROOT = Path(__file__).resolve().parent
+os.chdir(ROOT)
+SDK = ROOT / "sdk"
+VERSION = "156.0.35+gee5e2fa+chromium-156.0.8078.149"
+TARGETS = {
+    ("Darwin", "arm64"): ("macosarm64", "a528586c5d9649657eaa7c491b27a9aed9c5a3f9"),
+    ("Windows", "amd64"): ("windows64", "4fd256dcc8124fb4b89824b721cb1251b67d5c51"),
+}
+target, checksum = TARGETS[platform.system(), platform.machine().lower()]
+mac = target == "macosarm64"
+name = f"cef_binary_{VERSION}_{target}"
+if not SDK.exists():
+    archive = Path(name + ".tar.xz")
+    if not archive.exists():
+        urllib.request.urlretrieve("https://cef-builds.spotifycdn.com/" +
+                                   archive.name.replace("+", "%2B"), archive)
+    with archive.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha1").hexdigest() != checksum:
+            raise SystemExit("CEF archive checksum mismatch")
+    with tarfile.open(archive) as bundle:
+        bundle.extractall(filter="data")
+    Path(name).rename(SDK)
+
+sample = SDK / "tests/cefsimple"
+def replace(path, before, after):
+    content = path.read_text(encoding="utf8")
+    if before in content:
+        path.write_text(content.replace(before, after), encoding="utf8")
+    elif after not in content:
+        raise RuntimeError(f"Unexpected CEF template in {path}")
+
+replace(sample / "CMakeLists.txt", 'set(CEF_TARGET "cefsimple")',
+        'set(CEF_TARGET "GameBrowser")')
+if mac:
+    replace(sample / "CMakeLists.txt", '"cefsimple Helper"', '"GameBrowser Helper"')
+    for plist in (sample / "mac").glob("*plist.in"):
+        replace(plist, "org.cef.cefsimple", "dev.younghyundev.gamebrowser")
+for source in Path("src").iterdir():
+    if source.suffix in [".cc", ".h"]:
+        shutil.copyfile(source, sample / source.name)
+
+build = "build-mac" if mac else "build-win"
+args = ["-G", "Ninja", "-DPROJECT_ARCH=arm64"] if mac else ["-A", "x64"]
+subprocess.run(["cmake", "-S", "sdk", "-B", build, *args,
+                "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON"], check=True)
+subprocess.run(["cmake", "--build", build, "--config", "Release",
+                "--target", "GameBrowser", "-j", "6"], check=True)
