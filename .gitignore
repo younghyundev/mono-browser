@@ -1,0 +1,9 @@
+.venv/
+sdk/
+build*/
+*.tar.xz
+*.log
+.DS_Store
+__pycache__/
+.vs/
+profile/
