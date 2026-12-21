@@ -43,19 +43,28 @@ SCENE = """
 """
 
 
-def measure(url, header, pair, hz, count):
+def measure(url, header, pair, hz, count, mode=None):
     rng = random.Random(42 + pair)
-    script = header.read_text().split('R"PACE(')[1].split(')PACE"')[0]
-    with orbit_session("Mono", APPS["Mono"], one_x=True, probe_url=url) as call:
+    name = "Chrome" if mode == "Chrome" else "Mono"
+    paced = mode in (None, "Pace")
+    with orbit_session(name, APPS[name], one_x=paced or mode == "Uncapped", probe_url=url) as call:
         def js(expression):
             r = call("Runtime.evaluate", expression=expression, returnByValue=True)
             if "exceptionDetails" in r:
                 raise RuntimeError(r["exceptionDetails"]["text"])
             return r["result"].get("value")
 
-        js(f"{script}({hz},true)")
-        if not js("requestAnimationFrame.name === 'request'"):
-            raise RuntimeError("Pace not active")
+        if mode:
+            call("Emulation.setDeviceMetricsOverride", width=960, height=640,
+                 deviceScaleFactor=1, mobile=False)
+            time.sleep(.5)
+            if js("[innerWidth,innerHeight,devicePixelRatio,canvas.width,canvas.height]") != [960,640,1,1280,720]:
+                raise RuntimeError("Unexpected viewport or canvas")
+        if paced:
+            script = header.read_text().split('R"PACE(')[1].split(')PACE"')[0]
+            js(f"{script}({hz},true)")
+            if not js("requestAnimationFrame.name === 'request'"):
+                raise RuntimeError("Pace not active")
         x, y = js(SCENE)
         time.sleep(1)
         start = js("performance.now()")
@@ -78,27 +87,40 @@ def measure(url, header, pair, hz, count):
     stats = interval_stats(frames, start, frames[-1])
     for event, rows in data["inputs"].items():
         values = [*summarize(rows), *stats]
-        yield [pair, header.name, hz, event, count, *(round(v, 3) for v in values)]
+        yield [pair, mode or header.name, hz if paced else "", event, count, *(round(v, 3) for v in values)]
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("headers", type=Path, nargs="+")
+    parser.add_argument("headers", type=Path, nargs="*")
     parser.add_argument("--hz", type=int, choices=(120, 240, 288), default=240)
     parser.add_argument("--count", type=int, default=60)
+    parser.add_argument("--compare", action="store_true", help="Compare Chrome and three Mono modes")
     args = parser.parse_args()
+    if args.compare == bool(args.headers) or args.count < 1:
+        parser.error("Provide --compare or one or more headers, and a positive count")
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(["pair", "header", "target", "event", "count", "dispatch_ms", "wait_ms",
+    writer.writerow(["pair", "mode" if args.compare else "header", "target", "event", "count", "dispatch_ms", "wait_ms",
                      "total_ms", "p95_ms", "raf_hz", "low_hz", "p99_ms", "peak_ms", "over8", "over16"])
     with LoopbackServer(("127.0.0.1", 0), Page) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/orbit"
-            for pair in range(1, 4):
-                for header in args.headers if pair % 2 else reversed(args.headers):
-                    writer.writerows(measure(url, header, pair, args.hz, args.count))
-                    sys.stdout.flush()
+            if args.compare:
+                header = Path(__file__).resolve().parents[1] / "src/kart_pacing.h"
+                modes = ["Chrome", "Sync", "Uncapped", "Pace"]
+                # Balance each mode's position and immediate predecessor.
+                for pair in range(1, 5):
+                    for offset in (0, 1, 3, 2):
+                        mode = modes[(pair - 1 + offset) % 4]
+                        writer.writerows(measure(url, header, pair, args.hz, args.count, mode))
+                        sys.stdout.flush()
+            else:
+                for pair in range(1, 4):
+                    for header in args.headers if pair % 2 else reversed(args.headers):
+                        writer.writerows(measure(url, header, pair, args.hz, args.count))
+                        sys.stdout.flush()
         finally:
             server.shutdown()
             thread.join()

@@ -4,6 +4,19 @@
 
 Mono Browser는 macOS와 Windows에서 웹게임을 즐길 수 있는 단일 창 브라우저입니다. 자주 하는 게임을 즐겨찾기에 저장하고 전체 화면으로 플레이하면서 화면 갱신이 얼마나 일정한지 확인할 수 있습니다. Chromium Embedded Framework(CEF) 기반의 실험 프로젝트입니다.
 
+## Chrome과 성능 비교
+
+Apple M4 Pro에서 Orbit WebGL 2 장면을 실행했을 때 Chrome과 Mono 기본 모드(Sync)는 모두 초당 약 120회의 콜백을 기록했습니다. **키나 마우스 버튼을 누른 뒤 다음 콜백까지 걸린 시간은 Pace 240에서 가장 짧았습니다.** Uncapped 1x만 켰을 때는 갱신 횟수가 가장 많았지만 콜백 간격도 가장 길게 벌어졌습니다. Pace는 입력을 우선 처리할 때 목표인 초당 240회를 넘을 수 있습니다.
+
+| 설정 | 초당 콜백 | 1% Low | 키 누름 ms | 마우스 누름 ms | 16.67ms 초과 횟수 | 최장 간격 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chrome 159 | 120.0 | 96.85 | 6.12 | 6.45 | 0 | 10.6 |
+| Mono Sync | 120.0 | 96.85 | 6.58 | 6.75 | 0 | 16.6 |
+| Mono Uncapped 1x | 679.5 | 234.13 | 1.40 | 1.60 | 8 | 86.6 |
+| Mono Uncapped 1x + Pace 240 | 250.2 | 161.64 | 1.00 | 1.10 | 3 | 19.5 |
+
+갱신 빈도와 입력 시간은 설정별 4회 측정의 중앙값입니다. 긴 간격은 4회 전체의 합계와 최댓값을 표시했습니다. 합성 입력과 페이지 콜백 기준이며 실제 화면에 표시되는 FPS, 물리 장치의 입력 지연, 실게임 결과와는 차이가 날 수 있습니다. [측정 방법과 재현 명령](#macos에서-입력-비교-재현하기) · [회차별 결과](bench/chrome-input.csv)
+
 ## 시작하기
 
 주소창에 게임 주소를 입력하고 Enter를 누르세요. 스킴을 생략하면 HTTPS를 사용합니다. macOS에서는 창에 주소창만 표시하며 나머지 기능은 화면 맨 위 메뉴 막대에서 선택합니다. Windows에서는 도구 모음을 사용합니다.
@@ -119,6 +132,20 @@ Windows PowerShell에서는 `py -3 -m venv .venv`와 `.venv\Scripts\Activate.ps1
 ### WebGPU 호환성 검사
 
 [Orbit의 직접 WebGPU 렌더링 실험](bench/orbit-backend.md)은 개발용 로컬 테스트입니다. 이 빌드에서 WebGL on WebGPU 변환 옵션을 켜면 렌더러가 종료되어 기본 WebGL 경로를 유지합니다. macOS에서 `python bench/check_backend.py --orbit --repeat 6`으로 변환 옵션 없이 두 API의 3D 출력과 작업 시간을 비교할 수 있습니다.
+
+### macOS에서 입력 비교 재현하기
+
+Mono 빌드와 Pace 소스의 버전을 맞추세요. [회차별 결과](bench/chrome-input.csv)는 macOS 26.7.4에서 Mono `ac0cc3c`(Chromium 156)와 Chrome 159.0.8154.108로 측정했습니다. Google Chrome을 Applications 폴더에 설치한 뒤 빌드 환경에서 저장소 루트를 기준으로 실행하세요.
+
+```sh
+python -m pip install websocket-client
+python bench/pace_input.py --compare --count 120 > comparison.csv
+python bench/compare_report.py comparison.csv
+```
+
+두 앱에서 같은 로컬 Orbit WebGL 2 장면을 불러왔습니다. 인스턴스 960개, 렌더링 버퍼 1280 × 720, 가상 표시 영역 960 × 640, DPR 1로 맞췄습니다. Sync는 기본 설정으로, Uncapped는 1x로 시작했습니다. 매회 측정 전에 가상 표시 영역, DPR, 캔버스 크기를 확인했습니다. 매번 새 임시 프로필을 사용하고 소리와 백그라운드 제한을 껐습니다. 네 설정이 각 순서에 한 번씩 오도록 순서를 바꿨습니다. Pace는 Uncapped 1x에서 소스에 있는 스케줄러를 적용했습니다.
+
+1초 예열 후 매회 DevTools로 키와 마우스 왼쪽 버튼을 각각 120번 눌렀다 뗐습니다. 각 이벤트 전에 12~27ms 기다렸고 같은 라운드에서는 난수 시드를 맞췄습니다. 합성 입력의 이벤트 시각부터 다음 애니메이션 콜백까지 측정했습니다. CSV에서 한 실행의 콜백 통계는 이벤트별 네 행에 반복되며 집계 시 한 번만 반영합니다. 긴 간격은 1/60초를 넘는 경우입니다.
 
 ### macOS에서 Chrome과 비교
 

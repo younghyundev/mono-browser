@@ -138,15 +138,16 @@ def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
         args = [str(exe), "--mute-audio", "--disable-audio-output", "--no-first-run", "--no-default-browser-check",
                 "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
                 "--disable-background-timer-throttling", f"--remote-debugging-port={port}"]
+        if probe_url:
+            probe = urlsplit(probe_url)
+            if (probe.scheme != "http" or not probe.port or
+                    probe.netloc != f"127.0.0.1:{probe.port}"):
+                raise ValueError("Expected a local probe")
         if name == "Mono":
             # Only the disposable benchmark profile should use a test keychain.
             if "--use-mock-keychain" not in switches:
                 args.append("--use-mock-keychain")
             if probe_url:
-                probe = urlsplit(probe_url)
-                if (probe.scheme != "http" or not probe.port or
-                        probe.netloc != f"127.0.0.1:{probe.port}"):
-                    raise ValueError("Expected a local probe")
                 args.append("--url=" + probe_url)
             else:
                 args.append("--orbit")
@@ -160,7 +161,7 @@ def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
                 mode = "sync-1x" if sync_one_x else "uncapped-1x"
                 (Path(profile) / "render-mode.txt").write_text(mode + "\n")
         else:
-            args.extend(["--user-data-dir=" + profile, "--app=" + (HERE / "orbit.html").as_uri()])
+            args.extend(["--user-data-dir=" + profile, "--app=" + (probe_url or (HERE / "orbit.html").as_uri())])
         args.extend(switches)
         proc = subprocess.Popen(args, env=dict(os.environ, MONO_TEST_PROFILE=profile),
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

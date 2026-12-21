@@ -4,6 +4,19 @@
 
 Mono Browser is a single-window browser for web games on macOS and Windows. Save your favorite games, play in full screen, and check how smoothly the page updates. This experimental project uses Chromium Embedded Framework (CEF).
 
+## Mono vs. Chrome
+
+On an Apple M4 Pro running the Orbit WebGL 2 scene, Chrome and Mono’s default Sync mode both recorded about 120 callbacks per second. **Pace 240 had the shortest wait from a key or mouse press to the next callback.** Uncapped 1x alone delivered the most callbacks, but also the longest callback gap. Input priority can push Pace above its 240 target.
+
+| Mode | rAF/s | 1% Low | Key press ms | Mouse press ms | Gaps >16.67 ms | Max gap ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chrome 159 | 120.0 | 96.85 | 6.12 | 6.45 | 0 | 10.6 |
+| Mono Sync | 120.0 | 96.85 | 6.58 | 6.75 | 0 | 16.6 |
+| Mono Uncapped 1x | 679.5 | 234.13 | 1.40 | 1.60 | 8 | 86.6 |
+| Mono Uncapped 1x + Pace 240 | 250.2 | 161.64 | 1.00 | 1.10 | 3 | 19.5 |
+
+Rates and input times are medians of four runs per mode. Gap counts and maxima cover all four runs. These are page callbacks and synthetic inputs. Displayed FPS, physical input latency and live gameplay may differ. [Method and commands](#reproduce-the-input-comparison-on-macos) · [Results by run](bench/chrome-input.csv)
+
 ## Get started
 
 Enter a game URL in the address bar and press Enter. URLs without a scheme use HTTPS. On macOS, the address bar is the only control in the window. Use the menu bar at the top of the screen for the other controls. Windows uses a toolbar.
@@ -119,6 +132,20 @@ The code-signing requirement is pinned to the certificate and app identifier. Mo
 ### WebGPU compatibility
 
 The [direct WebGPU rendering experiment in Orbit](bench/orbit-backend.md) is a local development test. Enabling WebGL-on-WebGPU translation in this build terminates the renderer, so the default WebGL path remains in use. On macOS, `python bench/check_backend.py --orbit --repeat 6` compares 3D output and work time for the two APIs without the translation option.
+
+### Reproduce the input comparison on macOS
+
+Use the Mono build and Pace source from the same revision. The published [per-run results](bench/chrome-input.csv) used Mono `ac0cc3c` (Chromium 156), Chrome 159.0.8154.108 and macOS 26.7.4. Install Google Chrome in Applications and run these commands from the project root in the build environment.
+
+```sh
+python -m pip install websocket-client
+python bench/pace_input.py --compare --count 120 > comparison.csv
+python bench/compare_report.py comparison.csv
+```
+
+Both apps load the same local Orbit WebGL 2 scene with 960 instances, a 1280 × 720 render buffer and an emulated 960 × 640 viewport at DPR 1. Sync uses Mono’s default startup settings. Uncapped starts in 1x mode. The driver checks the emulated viewport, DPR and canvas dimensions before each run. Each run uses a fresh, muted profile with background throttling disabled. The four configurations rotate through all four starting positions. Pace uses the scheduler from the source tree on top of Uncapped 1x.
+
+After a one-second warmup, DevTools sends 120 key presses and 120 left clicks per run, each with a release. The driver waits 12–27 ms before each event, using the same random seed within each round. Timing starts at the synthetic event timestamp and ends at the next animation callback. The CSV repeats each run’s callback metrics across its four event rows. The report counts each run once. Long gaps exceed 1/60 second.
 
 ### Compare with Chrome on macOS
 
