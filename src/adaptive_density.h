@@ -9,17 +9,27 @@ class AdaptiveDensity {
   int level() const { return level_; }
   double ratio() const { return level_ == 0 ? 1.0 : level_ == 1 ? 0.85 : 0.675; }
   bool Observe(int sample) {
+    if (sample == Interrupted) {
+      trial_ = 0;
+      required_[0] = required_[1] = 10;
+    }
     if (settling_) {
       settling_ = false;
       return false;
     }
     busy_ = sample == Busy ? busy_ + 1 : 0;
     steady_ = sample == Steady ? steady_ + 1 : 0;
+
     if (busy_ >= 2 && level_ < 2) {
+      // A failed upgrade delays only the next attempt at this scale.
+      if (trial_ && required_[level_] < 30) required_[level_] += 10;
+      trial_ = 0;
       ++level_;
-    } else if (steady_ >= 10 && level_ > 0) {
+    } else if (level_ > 0 && steady_ >= required_[level_ - 1]) {
       --level_;
+      trial_ = 6;
     } else {
+      if (trial_ && --trial_ == 0) required_[level_] = 10;
       return false;
     }
     settling_ = true;
@@ -31,6 +41,9 @@ class AdaptiveDensity {
   int level_ = 0;
   unsigned busy_ = 0;
   unsigned steady_ = 0;
+  // Indexed by the higher-quality destination (1x or 0.85x).
+  unsigned required_[2] = {10, 10};
+  unsigned trial_ = 0;
   bool settling_ = true;
 };
 

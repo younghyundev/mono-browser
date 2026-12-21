@@ -28,7 +28,7 @@ On macOS, **Sync 1x** and **Uncapped 1x** use the corresponding mode with Chromi
 
 ### Scale and window size
 
-Choose **게임 → 자동 배율** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. After intervals stabilize, quality is restored in steps after waiting at least about five seconds per step. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.
+Choose **게임 → 자동 배율** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. Auto restores one step after about five seconds of stable frame intervals. If it has to drop back soon after an upgrade, it waits for about ten stable seconds before retrying that scale, then about fifteen after another failed attempt. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.
 
 Click **A 1x**, **A .85**, or **A .675** to turn automatic adjustment off and return to the current rendering mode’s default scale. Auto stays active in the current window and starts its assessment at 1x on each new page. Use `--auto-dpr` to start with Auto enabled. Auto takes precedence when combined with `--low-dpr`.
 

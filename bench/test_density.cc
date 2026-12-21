@@ -25,4 +25,54 @@ int main() {
   hold(10, D::Steady);
   assert(policy.Observe(D::Steady) && policy.ratio() == 1.0);
   hold(20, D::Steady);
+
+  // Repeated failed upgrades extend the stable run required for that
+  // boundary only. The first sample after each change is ignored.
+  auto drop = [&]() {
+    hold(2, D::Busy);
+    assert(policy.Observe(D::Busy));
+  };
+  auto recover = [&](int stable) {
+    hold(stable, D::Steady);
+    assert(policy.Observe(D::Steady));
+  };
+  policy = {};
+  drop();
+  recover(10);
+  drop();
+  recover(20);
+  drop();
+  recover(30);
+  drop();
+  assert(policy.level() == 1);
+  drop();
+  assert(policy.level() == 2);
+  recover(10);
+  recover(30);
+  assert(policy.level() == 0);
+
+  // A lasting recovery clears the previous penalty.
+  hold(10, D::Steady);
+  hold(1, D::Busy);
+  assert(policy.Observe(D::Busy));
+  recover(10);
+  hold(1, D::Busy);
+  hold(1, D::Interrupted);
+  hold(1, D::Busy);
+  assert(policy.Observe(D::Busy));
+  recover(10);
+  assert(policy.level() == 0);
+
+  // Interruptions also cancel a trial during the post-resize sample.
+  hold(1, D::Interrupted);
+  hold(1, D::Busy);
+  assert(policy.Observe(D::Busy));
+  recover(10);
+
+  // An interruption while waiting clears retry history and stable samples.
+  drop();
+  hold(11, D::Steady);
+  hold(1, D::Interrupted);
+  hold(9, D::Steady);
+  assert(policy.Observe(D::Steady) && policy.level() == 0);
 }
