@@ -107,8 +107,10 @@ assert.equal(queue.size, 0);
 
 // A visible scene repeatedly skips an early tick, then waits ~18 ms.
 const timers = new Map();
+let lastDelay;
 context.setTimeout = (fn, ms) => {
   if (ms === 1500) return; // Ignore the notification lifetime.
+  lastDelay = ms;
   timers.set(++id, fn);
   return id;
 };
@@ -158,6 +160,31 @@ tick(266);
 assert.equal(calls.at(-1), 266);
 assert.equal(queue.size, 0);
 assert.equal(window.cancelAnimationFrame, native.cancelAnimationFrame);
+
+// When the timer path runs early, keep the fractional phase debt bounded.
+toggle(240);
+request(sample);
+tick(266.5);
+for (const t of [266.5, 279.5]) {
+  request(sample);
+  tick(t + 1);
+  tick(t + 13);
+}
+function fireEarly(t) {
+  const [token, fn] = timers.entries().next().value;
+  timers.delete(token);
+  clock = t;
+  fn();
+  tick(t);
+  request(sample);
+}
+request(sample);
+fireEarly(294.7); // 292.5 + 3.125 + 4.167 - 294.7 = 5.092 ms
+assert.equal(lastDelay, 1000 / 240);
+fireEarly(298.6);
+assert.ok(lastDelay > 5.3 && lastDelay < 5.4);
+toggle(240);
+tick(299);
 
 // The two shortcuts share one queue. Switching targets preserves pending work
 // and pressing the active shortcut again restores native callbacks.

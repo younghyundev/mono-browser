@@ -26,8 +26,12 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
 
     function schedule() {
       const wait = deadline - performance.now();
-      if (delayed && wait >= 1) timer = setTimeout(wake, wait);
-      else wake();
+      if (!delayed || wait < 1) return wake();
+      // At 240 Hz a fractional early tick can turn the next 4 ms timer
+      // into a 5 ms timer. Keep the original deadline so the phase can
+      // catch up, and allow full correction after 1 ms of accumulated lead.
+      const cap = period === 1000 / 240 && wait < period + 1;
+      timer = setTimeout(wake, cap ? Math.min(wait, period) : wait);
     }
 
     // Prioritize discrete button changes, never continuous pointer motion.

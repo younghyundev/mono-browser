@@ -57,7 +57,7 @@ In a normal window choose **View → Compact Window (864 × 486)** on macOS or *
 
 ### HUD and experimental controls
 
-**1% Low** shows how slow the longest gaps were in the last one-second sample. Mono rounds intervals to 0.1 ms and converts the mean of the slowest 1% (rounded up to a whole number of intervals) to callbacks per second. Higher is better. For example, if the slowest two of 200 intervals average 20 ms, the HUD shows 50. One brief stall can shift this short sample considerably.
+**1% Low** shows how slow the longest gaps were in the last one-second sample. Mono rounds intervals to 0.1 ms and converts the mean of the slowest 1% (rounded up to a whole number of intervals) to callbacks per second. Higher is better. For example, if the slowest two of 200 intervals average 20 ms, the HUD shows 50. One brief stall can shift this short sample considerably. The [Pace 240 timer comparison](bench/pace-tail.md) uses longer samples.
 
 The HUD shows the time from the latest key press (**Key→rAF**) or mouse button press (**Mouse→rAF**) to the next update callback. **DOM** measures from the event timestamp to the page’s HUD listener and **Wait** measures from that listener to the next callback. Values are milliseconds and independent rounding can make their sum differ by 0.1 ms. Physical keyboard, mouse and monitor latency are excluded. Input values are not saved and events from text fields are excluded. Long frames over 33.33 ms are shown in orange. See the [Sync 1x input latency experiment](bench/key-latency.md).
 
