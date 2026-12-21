@@ -18,6 +18,8 @@ def snapshot(processes):
     values = {}
     start = time.monotonic()
     for pid, kind in processes.items():
+        if kind not in NAMES:
+            continue
         size = info(pid, 6, 0, ids, ct.sizeof(ids))  # PROC_PIDLISTTHREADS
         if not 0 < size < ct.sizeof(ids) or size % 8:
             raise RuntimeError("Incomplete thread list")

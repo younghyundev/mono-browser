@@ -1,8 +1,15 @@
 import unittest
-from compositor_cpu import breakdown
+from unittest.mock import patch
+from compositor_cpu import breakdown, snapshot
 
 
 class CompositorCPU(unittest.TestCase):
+    @patch("compositor_cpu.ct.CDLL")
+    def test_skip_unrelated_processes(self, library):
+        _, values = snapshot({1: "", 2: "utility"})
+        self.assertEqual(values, {})
+        library.return_value.proc_pidinfo.assert_not_called()
+
     def test_per_role(self):
         keys = [(1, 1, "CrGpuMain"), (1, 2, "VizCompositorThread"), (2, 1, "CrRendererMain"),
                 (2, 2, "Compositor"), (3, 1, "Compositor")]
