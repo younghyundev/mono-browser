@@ -10,26 +10,65 @@ from boost import WINDOWS, segment
 from pacing import metrics, scheduler_metrics
 
 
-def memory_values(samples):
-    """ps supplies KiB, Runtime.getHeapUsage supplies bytes. Return MiB."""
-    before, _, after = samples
-    result = {}
-    for name, sample in zip(("pre", "drive", "post"), samples):
+def validate_processes(samples):
+    for sample in samples:
         rss, renderer, gpu = (sample[k] for k in ("rss", "renderer", "gpu"))
-        if (not all(isinstance(x, int) and x > 0 for x in (rss, renderer, gpu))
+        if (not all(type(x) is int and x > 0 for x in (rss, renderer, gpu))
                 or renderer + gpu > rss):
             raise ValueError("Invalid or incomplete process sample")
-        result[f"{name}_rss_mib"] = rss / 1024
-    if len({s["count"] for s in samples}) != 1 or before["count"] < 3:
+        if type(sample["count"]) is not int or sample["count"] < 3:
+            raise ValueError("Invalid process count")
+    if len({s["count"] for s in samples}) != 1:
         raise ValueError("Process count changed during drive")
-    result["processes"] = before["count"]
-    result["post_renderer_mib"] = after["renderer"] / 1024
-    result["post_gpu_mib"] = after["gpu"] / 1024
-    for name, sample in (("pre", before), ("post", after)):
-        if not isinstance(sample["heap"], int) or sample["heap"] <= 0:
-            raise ValueError("Missing JS heap sample")
-        result[f"{name}_heap_mib"] = sample["heap"] / 2**20
-    return result
+
+
+def heap_mib(sample):
+    if type(sample["heap"]) is not int or sample["heap"] <= 0:
+        raise ValueError("Missing JS heap sample")
+    return sample["heap"] / 2**20
+
+
+def memory_values(samples):
+    """ps supplies KiB, Runtime.getHeapUsage supplies bytes. Return MiB."""
+    before, running, after = samples
+    validate_processes(samples)
+    return dict(pre_rss_mib=before["rss"] / 1024, drive_rss_mib=running["rss"] / 1024,
+                post_rss_mib=after["rss"] / 1024, processes=before["count"],
+                post_renderer_mib=after["renderer"] / 1024, post_gpu_mib=after["gpu"] / 1024,
+                pre_heap_mib=heap_mib(before), post_heap_mib=heap_mib(after))
+
+
+def collection_values(trace):
+    """Optional paired memory samples at two and three seconds after restart."""
+    fields = {"gc", "duration", "prior", "after"}
+    if not fields.intersection(trace):
+        return {}
+    if not fields.issubset(trace):
+        raise ValueError("Incomplete collection metadata")
+    enabled, duration = trace["gc"], trace["duration"]
+    if not isinstance(enabled, bool):
+        raise ValueError("Expected a boolean collection flag")
+    if enabled:
+        if type(duration) not in (float, int) or not math.isfinite(duration) or duration <= 0:
+            raise ValueError("Invalid collection duration")
+    elif duration is not None:
+        raise ValueError("Unexpected collection duration for control")
+    prior, after = trace["prior"], trace["after"]
+    # A helper can appear transiently during restart. Keep the timing and
+    # page heap measurements, but omit incomparable process RSS samples.
+    validate_processes([prior])
+    validate_processes([after])
+    stable = prior["count"] == after["count"] == trace["mem"][0]["count"]
+    times = trace["restart"]
+    _, peak = segment(times, times[0] + 2000, times[0] + 3000)
+    return dict(gc_requested=int(enabled), gc_call_ms=duration,
+                restart_2_3s_peak_ms=peak,
+                processes_2s=prior["count"], processes_3s=after["count"],
+                renderer_2s_mib=prior["renderer"] / 1024 if stable else None,
+                renderer_3s_mib=after["renderer"] / 1024 if stable else None,
+                renderer_change_mib=((after["renderer"] - prior["renderer"]) / 1024
+                                     if stable else None),
+                heap_change_mib=heap_mib(after) - heap_mib(prior))
 
 
 def summarize(trace):
@@ -55,7 +94,7 @@ def summarize(trace):
                 over_16_67ms=over16, boost_peak_ms=boost_peak, key_to_raf_ms=down,
                 restart_peak_ms=restart_peak, restart_over_50ms=len(long_restarts),
                 restart_last_stall_end_ms=long_restarts[-1] if long_restarts else None,
-                **memory_values(trace["mem"]))
+                **memory_values(trace["mem"]), **collection_values(trace))
 
 
 def report(paths, stream):
@@ -66,7 +105,10 @@ def report(paths, stream):
         if not math.isfinite(row["elapsed_s"]) or row["elapsed_s"] <= last:
             raise ValueError("Expected chronological traces from one session")
         if not last:
-            writer.writerow(["run", *row])
+            columns = list(row)
+            writer.writerow(["run", *columns])
+        elif list(row) != columns:
+            raise ValueError("Cannot mix collection and ordinary traces")
         writer.writerow([path.stem, *(round(x, 3) if x is not None else "" for x in row.values())])
         last = row["elapsed_s"]
 

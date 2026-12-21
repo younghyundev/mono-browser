@@ -53,6 +53,43 @@ class EnduranceTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 summarize(dict(self.trace, **change))
 
+    def test_restart_collection_cost_and_recovery(self):
+        prior = self.trace["mem"][0]
+        after = dict(prior, rss=3072, renderer=1024, heap=2**19)
+        # The restart clock may have a nonzero origin.
+        times = [5000 + t for t in self.trace["restart"] if not 2000 < t < 2140]
+        row = summarize(dict(self.trace, restart=times, gc=True, duration=138,
+                             prior=prior, after=after))
+        self.assertEqual(row["gc_call_ms"], 138)
+        self.assertEqual(row["restart_2_3s_peak_ms"], 140)
+        self.assertEqual(row["renderer_change_mib"], -1)
+        self.assertEqual(row["heap_change_mib"], -0.5)
+        self.assertEqual(row["restart_peak_ms"], 140)
+
+    def test_control_and_invalid_collection_metadata(self):
+        sample = self.trace["mem"][0]
+        control = dict(self.trace, gc=False, duration=None, prior=sample, after=sample)
+        self.assertIsNone(summarize(control)["gc_call_ms"])
+        self.assertNotIn("gc_call_ms", summarize(self.trace))
+        changed = summarize(dict(control, after=dict(sample, count=5)))
+        self.assertEqual(changed["processes_3s"], 5)
+        self.assertIsNone(changed["renderer_change_mib"])
+        self.assertEqual(changed["heap_change_mib"], 0)
+        for change in (dict(gc=True), dict(duration=1), dict(gc=1),
+                       dict(gc=True, duration=float("nan")), dict(after=dict(sample, count=0))):
+            with self.assertRaises(ValueError):
+                summarize(dict(control, **change))
+
+    def test_mixed_reports_are_rejected(self):
+        sample = self.trace["mem"][0]
+        control = dict(self.trace, gc=False, duration=None, prior=sample, after=sample, elapsed=50)
+        with TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / name for name in ("one.json", "two.json")]
+            for path, data in zip(paths, (self.trace, control)):
+                path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "Cannot mix"):
+                report(paths, io.StringIO())
+
     def test_order(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "sample.json"
