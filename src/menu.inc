@@ -76,5 +76,8 @@
   add(racing, @"Pace 120 (⇧F7)", mono::Pace120, @"");
   add(racing, @"Pace 240 (⇧F8)", mono::Pace240, @"");
   add(racing, @"Pace 288 (실험 · ⇧F9)", mono::Pace288, @"");
+  [game addItem:[NSMenuItem separatorItem]];
+  add(game, @"메모리 회수 요청 (일시정지 권장)", mono::CollectMemory, @"");
+  game.itemArray.lastObject.toolTip = @"화면이 잠시 멈출 수 있습니다. 게임을 일시정지한 뒤 사용하세요.";
   add(game, @"Orbit 벤치마크", mono::Benchmark, @"");
   NSApp.mainMenu = bar;

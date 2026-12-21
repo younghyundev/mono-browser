@@ -631,6 +631,12 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         state.enabled = !window->IsFullscreen();
         break;
 #if defined(OS_MAC)
+      case CollectMemory: {
+        const auto url = browser->GetMainFrame()->GetURL().ToString();
+        state.enabled = !browser->IsLoading() &&
+                        (url.starts_with("https://") || url.starts_with("http://"));
+        break;
+      }
       case LargeHeap: {
         const auto flags = CefCommandLine::GetGlobalCommandLine();
         const bool active = flags->GetSwitchValue("js-flags").ToString() == kLargeHeapFlag;
@@ -710,6 +716,11 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         else if (frame->GetURL().ToString().starts_with(kHomePrefix)) frame->LoadURL(Home());
         break;
       }
+      case CollectMemory:
+        // Explicit menu action only. A collection can stall the page for ~100 ms.
+        if (!browser->GetHost()->ExecuteDevToolsMethod(0, "HeapProfiler.collectGarbage", nullptr))
+          std::fputs("Mono: failed to request garbage collection\n", stderr);
+        break;
       case LargeHeap: {
         const bool enable = !LargeHeapSelected();
         std::ofstream file(HeapPath());

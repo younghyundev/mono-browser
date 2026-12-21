@@ -3,10 +3,12 @@ import argparse
 import base64
 from pathlib import Path
 import subprocess
+import threading
 import time
 
 from check_render import orbit_session
-from run import APPS
+from check_backend import Page
+from run import APPS, LoopbackServer
 
 
 def applescript(pid, command):
@@ -18,6 +20,43 @@ def applescript(pid, command):
       end tell
     end tell'''
     return subprocess.check_output(["osascript", "-e", script], text=True).strip()
+
+
+COLLECT = 'menu item "메모리 회수 요청 (일시정지 권장)" of menu 1 of menu bar item "게임" of bar'
+
+
+def check_collection(exe):
+    with LoopbackServer(("127.0.0.1", 0), Page) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/"
+            with orbit_session("Mono", exe, probe_url=url) as call:
+                def evaluate(expr):
+                    return call("Runtime.evaluate", expression=expr, returnByValue=True)["result"]["value"]
+
+                def backing():
+                    return call("Runtime.getHeapUsage")["backingStorageSize"]
+
+                deadline = time.monotonic() + 5
+                while applescript(call.pid, f"return enabled of {COLLECT}") != "true":
+                    if time.monotonic() > deadline:
+                        raise AssertionError("Collection menu did not become available")
+                    time.sleep(.05)
+                assert evaluate("window.live = new ArrayBuffer(32 * 1024 * 1024); live.byteLength") == 32 << 20
+                before = backing()
+                assert evaluate("window.live = null; window.marker = 42") == 42
+                applescript(call.pid, f"click {COLLECT}")
+                deadline = time.monotonic() + 5
+                while backing() > before - (30 << 20):
+                    if time.monotonic() > deadline:
+                        raise AssertionError("Buffer still allocated after collection request")
+                    time.sleep(.05)
+                assert evaluate("window.marker") == 42
+                print("Verified memory recovery without navigation")
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def check(exe, skip_focus=False):
@@ -97,6 +136,7 @@ def check(exe, skip_focus=False):
             expect("document.body.innerText.trim()", "")
 
         check_hero("velocity")
+        assert applescript(pid, f"return enabled of {COLLECT}") == "false"
         choose_hero("붉은 서킷")
         check_hero("apex")
         choose_hero("푸른 크롬")
@@ -117,3 +157,4 @@ if __name__ == "__main__":
                         help="Skip address focus and width when the screen is locked")
     args = parser.parse_args()
     check(args.exe, args.skip_focus)
+    check_collection(args.exe)

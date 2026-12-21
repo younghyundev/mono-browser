@@ -7,7 +7,8 @@ enum Control {
   Library = 101, Back, Reload, Address, Open, Save, Meter, Benchmark, Audio,
   Focus, Mode, Compact, Density, AutoDensity, Toolbar,
   ChooseSync, ChooseUncapped, ChooseUncapped1x, ChooseSync1x,
-  Pace120, Pace240, Pace288, LargeHeap, HeroVelocity, HeroApex, HeroOrbit, MediumDensity
+  Pace120, Pace240, Pace288, LargeHeap, HeroVelocity, HeroApex, HeroOrbit, MediumDensity,
+  CollectMemory
 };
 
 struct MenuState {
