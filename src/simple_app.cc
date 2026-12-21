@@ -82,13 +82,14 @@ std::filesystem::path ModePath() {
   return folder.empty() ? folder : folder / "render-mode.txt";
 }
 
-enum class RenderMode { Sync, Uncapped, Uncapped1x };
+enum class RenderMode { Sync, Uncapped, Uncapped1x, Sync1x };
 
 RenderMode SavedMode() {
   std::ifstream file(ModePath());
   std::string name;
   std::getline(file, name);
 #if defined(OS_MAC)
+  if (name == "sync-1x") return RenderMode::Sync1x;
   if (name == "uncapped-1x") return RenderMode::Uncapped1x;
 #endif
   return name == "uncapped" ? RenderMode::Uncapped : RenderMode::Sync;
@@ -96,24 +97,26 @@ RenderMode SavedMode() {
 
 RenderMode ActiveMode() {
   auto flags = CefCommandLine::GetGlobalCommandLine();
-  if (!flags->HasSwitch("disable-frame-rate-limit")) return RenderMode::Sync;
+  const bool uncapped = flags->HasSwitch("disable-frame-rate-limit");
 #if defined(OS_MAC)
   if (flags->GetSwitchValue("force-device-scale-factor") == "1")
-    return RenderMode::Uncapped1x;
+    return uncapped ? RenderMode::Uncapped1x : RenderMode::Sync1x;
 #endif
-  return RenderMode::Uncapped;
+  return uncapped ? RenderMode::Uncapped : RenderMode::Sync;
 }
 
 RenderMode NextMode(RenderMode current) {
   if (current == RenderMode::Sync) return RenderMode::Uncapped;
 #if defined(OS_MAC)
   if (current == RenderMode::Uncapped) return RenderMode::Uncapped1x;
+  if (current == RenderMode::Uncapped1x) return RenderMode::Sync1x;
 #endif
   return RenderMode::Sync;
 }
 
 const char* ModeLabel(RenderMode mode) {
   if (mode == RenderMode::Uncapped1x) return "Uncapped 1x";
+  if (mode == RenderMode::Sync1x) return "Sync 1x";
   return mode == RenderMode::Uncapped ? "Uncapped" : "Sync";
 }
 
@@ -164,7 +167,7 @@ std::string Home() {
     전력 소모와 발열이 늘어날 수 있습니다. 카트웹에서 부스터 사용 중 끊김이 생기면 Sync를 권장합니다.</p>)HTML";
 #if defined(OS_MAC)
   html += R"HTML(<p>Retina에서 프레임 제한을 풀고 렌더링 부담을 줄이려면 <kbd>Uncapped 1x</kbd>를 선택하세요.
-    화면 배율을 1배로 고정해 글자와 게임 화면의 선명도가 낮아질 수 있습니다.</p>)HTML";
+    <kbd>Sync 1x</kbd>는 동기화를 유지합니다. 두 모드는 화면 배율을 1배로 고정해 글자와 게임 화면의 선명도가 낮아질 수 있습니다.</p>)HTML";
 #endif
   return "data:text/html;charset=utf-8;base64," +
          CefBase64Encode(html.data(), html.size()).ToString();
@@ -361,7 +364,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     add(Mode, ModeLabel(ActiveMode()));
     bar->GetViewForID(Mode)->AsButton()->SetTooltipText(
 #if defined(OS_MAC)
-        "Sync → Uncapped → Uncapped 1x · 1x는 화면 배율을 낮춰 선명도가 줄 수 있습니다. 재시작 후 적용됩니다.");
+        "Sync → Uncapped → Uncapped 1x → Sync 1x · 1x는 화면 배율을 낮춰 선명도가 줄 수 있습니다. 재시작 후 적용됩니다.");
 #else
         "화면 동기화 / 제한 해제 전환 · 앱을 완전히 종료하고 다시 열면 적용됩니다.");
 #endif
@@ -479,7 +482,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       case Mode: {
         const auto next = NextMode(SavedMode());
         std::ofstream file(ModePath());
-        file << (next == RenderMode::Uncapped1x ? "uncapped-1x" :
+        file << (next == RenderMode::Sync1x ? "sync-1x" :
+                 next == RenderMode::Uncapped1x ? "uncapped-1x" :
                  next == RenderMode::Uncapped ? "uncapped" : "sync") << '\n';
         file.close();
         std::string label = ModeLabel(next);
@@ -612,11 +616,11 @@ void SimpleApp::OnBeforeCommandLineProcessing(
     const CefString& process_type, CefRefPtr<CefCommandLine> command_line) {
   if (!process_type.empty()) return;
   const auto mode = SavedMode();
-  if (mode == RenderMode::Uncapped1x &&
+  if ((mode == RenderMode::Uncapped1x || mode == RenderMode::Sync1x) &&
       !command_line->HasSwitch("force-device-scale-factor")) {
     command_line->AppendSwitchWithValue("force-device-scale-factor", "1");
   }
-  if (mode != RenderMode::Sync) {
+  if (mode == RenderMode::Uncapped || mode == RenderMode::Uncapped1x) {
     command_line->AppendSwitch("disable-frame-rate-limit");
   }
 }

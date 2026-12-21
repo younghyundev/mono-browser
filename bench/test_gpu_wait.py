@@ -20,7 +20,12 @@ class WaitMetrics(unittest.TestCase):
     def test_webgl_starts_exclude_nested_flushes(self):
         events = [[10, 20, 2, WAIT], [1, 3, 1, WAIT], [10, 1, 3, "WebGL"],
                   [13, 1, 3, "CommandBuffer::Flush"], [30, 1, 3, "WebGL"]]
-        self.assertEqual(webgl_overlap(events, 0, 620), 1)
+        self.assertEqual(webgl_overlap(events, 0, 620), (1, 1))
+
+    def test_webgl_clips_edges_without_double_counting(self):
+        events = [[10, 20, 2, WAIT], [8, 6, 3, "WebGL"], [12, 7, 4, "WebGL"],
+                  [27, 8, 3, "WebGL"]]
+        self.assertEqual(webgl_overlap(events, 0, 620), (2, 12))
 
     def test_missing_or_corrupt_trace(self):
         for events in ([], [[0, -1, 1, WAIT]], [[math.nan, 10, 1, WAIT]],

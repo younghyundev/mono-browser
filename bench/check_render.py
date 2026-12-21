@@ -120,7 +120,7 @@ def check_auto(call):
     print("Automatic density and canvas resize passed", sizes)
 
 
-def check(name, exe, *, one_x=False, compact=False, low_dpr=False, auto_dpr=False):
+def check(name, exe, *, one_x=False, sync_one_x=False, compact=False, low_dpr=False, auto_dpr=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -136,8 +136,9 @@ def check(name, exe, *, one_x=False, compact=False, low_dpr=False, auto_dpr=Fals
                 args.append("--low-dpr")
             if compact:
                 args.append("--compact")
-            if one_x:
-                (Path(profile) / "render-mode.txt").write_text("uncapped-1x\n")
+            if one_x or sync_one_x:
+                mode = "sync-1x" if sync_one_x else "uncapped-1x"
+                (Path(profile) / "render-mode.txt").write_text(mode + "\n")
         else:
             args.extend(["--user-data-dir=" + profile, "--app=" + (HERE / "orbit.html").as_uri()])
         proc = subprocess.Popen(args, env=dict(os.environ, MONO_TEST_PROFILE=profile),
@@ -164,7 +165,7 @@ def check(name, exe, *, one_x=False, compact=False, low_dpr=False, auto_dpr=Fals
                         return response["result"]
             if low_dpr:
                 check_density(call)
-            elif one_x and not auto_dpr:
+            elif (one_x or sync_one_x) and not auto_dpr:
                 scale = call("Runtime.evaluate", expression="devicePixelRatio")["result"]["value"]
                 if scale != 1:
                     raise RuntimeError(f"Expected 1x before emulation, got {scale}")
@@ -192,7 +193,10 @@ def check(name, exe, *, one_x=False, compact=False, low_dpr=False, auto_dpr=Fals
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--one-x", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sync-one-x", action="store_true",
+                      help="Check saved Sync 1x and Orbit WebGL output on macOS")
+    mode.add_argument("--one-x", action="store_true",
                         help="Check saved Uncapped 1x and Orbit WebGL output on macOS")
     parser.add_argument("--compact", action="store_true",
                         help="Check native compact viewport without DevTools emulation")

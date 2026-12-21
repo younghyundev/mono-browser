@@ -46,19 +46,30 @@ def wait_metrics(events, start, end):
 
 
 def webgl_overlap(events, start, end):
-    """Count WebGL service spans starting during the longest overlapping wait."""
+    """Count WebGL starts and the union of service spans within the peak wait."""
     waits = [(max(start, t), min(t + duration, end))
              for t, duration, _, name in events
              if name.endswith("::WaitForGetOffset") and t < end and t + duration > start]
     left, right = max(waits, key=lambda span: span[1] - span[0])
-    return sum(left <= t < right and name == "WebGL" for t, _, _, name in events)
+    starts = 0
+    covered = left
+    overlap = 0
+    for t, duration, _, name in sorted(events):
+        if name != "WebGL" or t >= right or t + duration <= left:
+            continue
+        starts += t >= left
+        stop = min(right, t + duration)
+        overlap += max(0, stop - max(covered, t))
+        covered = max(covered, stop)
+    return starts, overlap
 
 
 def report(paths, stream):
     window = WINDOWS["boost"]
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(["run", "wait_peak_ms", "wait_union_ms", "program_wait_peak_ms",
-                     "raf_peak_ms", "slow_run_ms", "key_to_raf_ms", "webgl_starts_during_peak"])
+                     "raf_peak_ms", "slow_run_ms", "key_to_raf_ms", "webgl_starts_during_peak",
+                     "webgl_overlap_ms"])
     for path in paths:
         data = json.loads(path.read_text())
         frames = data["frames"]
@@ -66,7 +77,7 @@ def report(paths, stream):
         values = [*wait_metrics(data["events"], *window), peak,
                   longest_slow_run(frames, *window, 8.33),
                   median(pair[1] for pair in data["latency"]),
-                  webgl_overlap(data["events"], *window)]
+                  *webgl_overlap(data["events"], *window)]
         writer.writerow([path.stem, *(round(v, 3) if v is not None else "" for v in values)])
 
 

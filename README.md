@@ -30,7 +30,7 @@ macOS 실행 경로는 `build-mac/tests/cefsimple/Release/Mono Browser.app`입�
 | --- | --- |
 | Library · Save · Remove | 게임 주소를 이 기기에 저장하거나 목록에서 삭제 |
 | HUD | 1초마다 상단 문서의 rAF 빈도, P95와 최장 간격, 최근 키 입력부터 다음 콜백까지의 시간 표시 |
-| Sync · Uncapped · Uncapped 1x (Mac) | 클릭해 다음 실행 모드를 선택하고 앱을 완전히 종료한 뒤 다시 열기 |
+| Sync · Uncapped · Uncapped 1x · Sync 1x (1x는 Mac 전용) | 클릭해 다음 실행 모드를 선택하고 앱을 완전히 종료한 뒤 다시 열기 |
 | Auto · A 1x · A .85 · A .675 | 자동 배율 켜기 또는 끄기. A 옆의 숫자는 현재 목표 배율 |
 | DPR · 0.675x | 창 크기를 유지하고 페이지의 픽셀 배율을 낮추거나 복원 |
 | Compact · Restore | 일반 창에서 게임 영역을 864×486으로 맞추거나 이전 창 크기와 위치로 복원 |
@@ -44,9 +44,11 @@ macOS 실행 경로는 `build-mac/tests/cefsimple/Release/Mono Browser.app`입�
 
 기본 Sync는 브라우저 기본 동기화를 유지합니다. Uncapped는 Chromium 프레임 제한 해제를 시도합니다. 전력 소모, 발열, 화면 끊김이 늘 수 있습니다. 상단 버튼에 재시작 표시가 있는 동안에는 이전 설정으로 동작합니다. 현재 모드가 다시 표시될 때까지 버튼을 누르면 변경을 취소합니다. 이 설정은 모든 게임에 공통으로 적용됩니다.
 
-macOS에서는 모드 버튼이 Sync → Uncapped → Uncapped 1x 순으로 바뀝니다. **Uncapped 1x**는 프레임 제한을 해제하고 Chromium 화면 배율을 1배로 고정합니다. Retina에서 게임이 처리할 픽셀 수를 줄일 수 있지만 글자와 화면이 흐려질 수 있습니다. 실제 해상도는 창 크기와 게임 설정에 따라 달라집니다. [카트웹 Retina 배율 비교](bench/kart-scale.md)를 참고하세요.
+macOS에서는 모드 버튼이 Sync → Uncapped → Uncapped 1x → Sync 1x 순으로 바뀝니다. **Sync 1x**는 1배 화면 배율에서 동기화를 유지합니다. 카트웹에서 부스터 끊김을 줄이고 싶을 때 권장합니다. 입력 후 다음 갱신까지 대기 시간이 길어질 수 있습니다. **Uncapped 1x**는 프레임 제한을 해제하고 Chromium 화면 배율을 1배로 고정합니다. Retina에서 게임이 처리할 픽셀 수를 줄일 수 있지만 글자와 화면이 흐려질 수 있습니다. 실제 해상도는 창 크기와 게임 설정에 따라 달라집니다. [카트웹 Retina 배율 비교](bench/kart-scale.md)를 참고하세요.
 
 [카트웹 드리프트·부스터·입력 비교](bench/kart-input.md)와 [GPU 대기 시간 추가 측정](bench/kart-boost.md)에서 Sync가 부스터 구간에서 더 안정적이었습니다. HUD의 Key→rAF는 키 입력 이벤트부터 다음 갱신 콜백까지의 시간입니다. 입력값은 저장하지 않으며 텍스트 입력 필드의 이벤트는 제외합니다. HUD는 33.33ms를 넘는 긴 프레임이 있으면 해당 구간을 주황색으로 표시합니다.
+
+[카트웹 GPU 명령 대기 비교](bench/kart-gpu.md)는 같은 해상도에서 부스터 직후의 대기 시간과 연속 지연을 함께 집계합니다. 로컬 타이밍 기록이 있으면 `python bench/gpu_wait.py bench/runs/gpu-20261221/*.json`으로 재집계할 수 있습니다.
 
 ## 자동 해상도
 
