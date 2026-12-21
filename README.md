@@ -61,6 +61,8 @@ macOS에서는 모드 버튼이 Sync → Uncapped → Uncapped 1x → Sync 1x �
 
 키를 누르거나 떼면 두 모드 모두 다음 콜백을 앞당깁니다. 숫자는 초당 애니메이션 콜백 목표입니다. [합성 횟수와 GPU 측정](bench/kart-load.md) · [입력 지연과 조절 방식](bench/kart-pacing.md) · [macOS 싱글 주행 비교](bench/kart-signed.md) · [12회 반복 주행과 메모리](bench/kart-endurance.md)
 
+macOS에서 [V8 64MiB 실험 설정](bench/kart-v8.md)을 한 번만 적용해 볼 수 있습니다. 주행 중 GC 횟수가 줄었고 렌더러 메모리 사용량이 늘었습니다.
+
 [카트웹 드리프트·부스터·입력 비교](bench/kart-input.md)와 [GPU 대기 시간 추가 측정](bench/kart-boost.md)에서 Sync가 부스터 구간에서 더 안정적이었습니다. HUD의 **Key→rAF**는 최근 키 입력 이벤트부터 다음 갱신 콜백까지의 시간입니다. **DOM**은 이벤트 시각부터 페이지의 HUD 리스너가 호출되기까지, **Wait**는 그 뒤 다음 갱신 콜백이 실행되기까지 걸린 시간입니다. 단위는 ms이며 개별 반올림으로 합계에 0.1ms 차이가 날 수 있습니다. 실제 키보드나 모니터 지연은 포함하지 않습니다. [Sync 1x 입력 지연 실험](bench/key-latency.md)도 참고하세요. 입력값은 저장하지 않으며 텍스트 입력 필드의 이벤트는 제외합니다. HUD는 33.33ms를 넘는 긴 프레임이 있으면 해당 구간을 주황색으로 표시합니다.
 
 [카트웹 GPU 명령 대기 비교](bench/kart-gpu.md)는 같은 해상도에서 부스터 직후의 대기 시간과 연속 지연을 함께 집계합니다. 로컬 타이밍 기록이 있으면 `python bench/gpu_wait.py bench/runs/gpu-20261221/*.json`으로 재집계할 수 있습니다.

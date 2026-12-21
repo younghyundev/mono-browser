@@ -1,0 +1,5 @@
+run,drive_time_s,gap_ms,minor_overlap_ms,major_overlap_ms
+base1,0.3052,11.9,0,6.972
+base1,0.3238,9.0,0,0
+base1,6.0116,11.9,0,6.485
+base2,8.1043,10.8,0,6.83

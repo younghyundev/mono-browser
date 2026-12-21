@@ -1,6 +1,6 @@
 import unittest
 
-from v8_gc import collections, summarize
+from v8_gc import collections, slow_gaps, summarize
 
 
 class GCReport(unittest.TestCase):
@@ -21,6 +21,11 @@ class GCReport(unittest.TestCase):
         self.assertEqual(row["over_16_67ms"], 1)
         self.assertEqual(row["renderer_mib"], 2)
         self.assertEqual(row["js_used_mib"], 1)
+
+    def test_gap_overlap_clips_to_drive(self):
+        spans = collections([[615, 20, "MajorGC"]], -9700, 620)
+        rows = list(slow_gaps([600, 610, 625, 640], spans, -9700, 620))
+        self.assertEqual(rows, [(10.3, 10, 0, 0), (10.31, 15, 0, 5)])
 
     def test_boundaries_and_no_major(self):
         row = summarize(dict(self.trace, gc=[[-9701, 2, "MinorGC"], [620, 2, "MajorGC"]]))
