@@ -10,7 +10,16 @@ constexpr char kToggleKartPacing[] = R"PACE((() => {
     const cancel = window.cancelAnimationFrame;
     const pending = new Map();
     const period = 1000 / 240;
-    let enabled = false, queued = false, deadline = 0, serial = 0xffffffff;
+    let last = -Infinity, enabled = false, queued = false, deadline = 0, serial = 0xffffffff;
+
+    // Let the next native tick serve a driving input, leaving some space
+    // between batches even if several keys change in quick succession.
+    function prioritize(event) {
+      if (!event.isTrusted || event.repeat || event.isComposing ||
+          event.target?.isContentEditable ||
+          event.target?.matches?.('input, textarea, select')) return;
+      deadline = Math.min(deadline, last + 1.5);
+    }
 
     function step(t) {
       const now = performance.now();
@@ -18,6 +27,7 @@ constexpr char kToggleKartPacing[] = R"PACE((() => {
         raf.call(window, step);
         return;
       }
+      last = now;
       deadline = Math.max(deadline + period, now + period * .75);
       queued = false;
       // Callbacks added during this batch belong to the next frame.
@@ -52,6 +62,11 @@ constexpr char kToggleKartPacing[] = R"PACE((() => {
     window[key] = () => {
       enabled = !enabled;
       deadline = 0;
+      last = -Infinity;
+      for (const type of ['keydown', 'keyup']) {
+        if (enabled) window.addEventListener(type, prioritize, true);
+        else window.removeEventListener(type, prioritize, true);
+      }
       window.requestAnimationFrame = enabled ? request : raf;
       window.cancelAnimationFrame = enabled || pending.size ? remove : cancel;
       return enabled;

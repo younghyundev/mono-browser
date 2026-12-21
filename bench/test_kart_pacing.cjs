@@ -5,7 +5,18 @@ const script = header.split('R"PACE(')[1].split(')PACE"')[0];
 const queue = new Map();
 let clock = 0, id = 0;
 const errors = [], calls = [];
+const listeners = new Map();
 const window = {
+  addEventListener(type, fn, capture) {
+    assert.equal(capture, true);
+    assert.equal(listeners.has(type), false);
+    listeners.set(type, fn);
+  },
+  removeEventListener(type, fn, capture) {
+    assert.equal(capture, true);
+    assert.equal(listeners.get(type), fn);
+    listeners.delete(type);
+  },
   requestAnimationFrame(fn) {queue.set(++id, fn); return id;},
   cancelAnimationFrame(token) {queue.delete(token);}
 };
@@ -56,4 +67,36 @@ tick(82);
 assert.deepEqual(calls, [0, 0, 4.2, 80, 82]);
 assert.equal(window.requestAnimationFrame, native.requestAnimationFrame);
 assert.equal(window.cancelAnimationFrame, native.cancelAnimationFrame);
+assert.equal(queue.size, 0);
+
+assert.equal(listeners.size, 0);
+toggle();
+const sample = t => calls.push(t);
+request(sample);
+tick(100);
+request(sample);
+for (const event of [
+  {isTrusted:false}, {isTrusted:true, repeat:true}, {isTrusted:true, isComposing:true},
+  {isTrusted:true, target:{isContentEditable:true}},
+  {isTrusted:true, target:{matches:() => true}}
+]) listeners.get('keydown')(event);
+tick(102);
+assert.equal(calls.at(-1), 100);
+listeners.get('keydown')({isTrusted:true});
+tick(102.1);
+assert.equal(calls.at(-1), 102.1);
+request(sample);
+listeners.get('keyup')({isTrusted:true});
+listeners.get('keydown')({isTrusted:true});
+tick(103);
+assert.equal(calls.at(-1), 102.1);
+tick(103.7);
+assert.equal(calls.at(-1), 103.7);
+request(sample);
+tick(106);
+assert.equal(calls.at(-1), 103.7);
+tick(108);
+assert.equal(calls.at(-1), 108);
+toggle();
+assert.equal(listeners.size, 0);
 assert.equal(queue.size, 0);
