@@ -1,6 +1,6 @@
 import unittest
 
-from pacing import metrics, release_metrics
+from pacing import metrics, release_metrics, scheduler_metrics
 
 
 class PacingTests(unittest.TestCase):
@@ -33,3 +33,19 @@ class PacingTests(unittest.TestCase):
             self.trace["releases"] = data
             with self.assertRaises(ValueError):
                 release_metrics(self.trace)
+
+    def test_scheduler_counts_boundary_stalls_and_distinguishes_baseline(self):
+        self.trace["frames"] = [-9800, *range(-9690, 621, 5), 750]
+        for flag, expected in [(None, None), (False, 0), (True, 1)]:
+            self.trace["fallback"] = flag
+            self.assertEqual(scheduler_metrics(self.trace), [110, 1, 1, expected])
+
+    def test_drive_requires_full_coverage(self):
+        self.trace["fallback"] = False
+        with self.assertRaisesRegex(ValueError, "incomplete measurement window"):
+            scheduler_metrics(self.trace)
+
+    def test_invalid_scheduler_state(self):
+        self.trace["fallback"] = "false"
+        with self.assertRaises(ValueError):
+            scheduler_metrics(self.trace)
