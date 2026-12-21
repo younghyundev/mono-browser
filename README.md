@@ -8,6 +8,20 @@ Mono Browser is a single-window browser for web games on macOS and Windows. Save
 
 ## Mono vs. Chrome
 
+### Single-player game
+
+We ran the same 10.12-second section of one 3D web game three times per setting on an Apple M4 Pro. Chrome used its default sync settings. Both Mono modes used Pace 240. Mono ran about 240 compositor draws per second, compared with 120 for Chrome. Chrome used less CPU. **Uncapped 1x + Pace 240** is a good starting point for this game. Its draw rate was close to that of Full Pipeline and it used about 28% less CPU. Its longest gap was 3.7 ms longer.
+
+| Mode | Draws/s | Draw 1% Low | Key press ms | Longest draw gap ms | Gaps >16.67 ms | CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chrome 159 | 120.0 | 97.6 | 6.5 | 10.4 | 0 | 73.9% |
+| Mono Uncapped 1x | 240.4 | 174.7 | 2.0 | 19.7 | 1 | 236.3% |
+| Mono Full Pipeline | 240.5 | 171.4 | 1.8 | 16.0 | 0 | 326.3% |
+
+Draws are Chromium DrawFrame events. The monitor may show fewer frames. Key press time runs from a synthetic event to the next page callback. Rates, key times and CPU are medians across runs. The longest gap and total gap count cover all three runs. CPU includes tracing overhead, with 100% representing one core. [Test setup](bench/game-compare.md) · [All nine runs](bench/game-compare.csv)
+
+### Orbit WebGL 2 benchmark
+
 On an Apple M4 Pro running the Orbit WebGL 2 scene, Chrome and Mono’s default Sync mode both recorded about 120 callbacks per second. **Pace 240 had the shortest wait from a key or mouse press to the next callback.** Uncapped 1x alone delivered the most callbacks, but also the longest callback gap. Input priority can push Pace above its 240 target.
 
 | Mode | rAF/s | 1% Low | Key press ms | Mouse press ms | Gaps >16.67 ms | Max gap ms |
@@ -110,7 +124,7 @@ HUD and Orbit measure requestAnimationFrame intervals. They do not directly meas
 
 ## Performance reports
 
-The following tests cover a single game on specific hardware. Results may vary across games and devices. We have not compared Mono with Chrome in live gameplay.
+The following tests cover a single game on specific hardware. Results may vary across games and devices. See the [single-player comparison with Chrome](bench/game-compare.md) for the matched runs.
 
 - [Rendering modes and input](bench/kart-input.md) · [GPU waits](bench/kart-boost.md) · [GPU command timing](bench/kart-gpu.md)
 - [Compositing and GPU load](bench/kart-load.md) · [Input timing](bench/kart-pacing.md) · [macOS comparison](bench/kart-signed.md)
