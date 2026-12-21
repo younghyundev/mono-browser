@@ -318,3 +318,64 @@ tick(804.5);
 assert.equal(calls.at(-1), 804.5);
 pagehide();
 assert.equal(listeners.size, 0);
+
+// Exercise the delayed 240 Hz path with a private, controllable task queue.
+const messages = [];
+let closed = 0;
+context.MessageChannel = class {
+  port1 = {close() { closed++; }};
+  port2 = {
+    postMessage: () => messages.push(this.port1.onmessage),
+    close() { closed++; }
+  };
+};
+function startRefinement(t) {
+  setPace(240, true);
+  request(sample);
+  tick(t);
+  for (const start of [t,t+18]) {
+    request(sample);
+    tick(start+1);
+    tick(start+18);
+  }
+  request(sample);
+  const [token, fn] = timers.entries().next().value;
+  timers.delete(token);
+  clock = t+38;
+  fn();
+  assert.equal(queue.size, 0);
+  assert.equal(messages.length, 1);
+}
+startRefinement(900);
+listeners.get('mousedown')({isTrusted:true});
+messages.shift()();
+assert.equal(queue.size, 1);
+tick(938.1);
+assert.equal(calls.at(-1), 938.1);
+pagehide();
+assert.equal(closed, 2);
+
+startRefinement(1000);
+toggle(120);
+assert.equal(closed, 4);
+messages.shift()(); // stale message from the old target
+assert.equal(queue.size, 1);
+tick(1039);
+assert.equal(calls.at(-1), 1039);
+pagehide();
+
+startRefinement(1100);
+context.document.hidden = true;
+messages.shift()();
+assert.equal(messages.length, 0);
+tick(1140);
+pagehide();
+context.document.hidden = false;
+
+startRefinement(1200);
+for(let i=0;i<255;i++)messages.shift()();
+assert.equal(messages.length, 0);
+assert.equal(queue.size, 1);
+tick(1240);
+pagehide();
+assert.equal(closed, 8);

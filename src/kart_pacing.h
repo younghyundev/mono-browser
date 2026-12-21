@@ -19,17 +19,44 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
 
     let skipped = false, stalls = 0, delayed = false, timer = null;
 
+    let channel = null, turns = 0;
+
     function wake() {
+      turns = 0;
       timer = null;
       raf.call(window, step);
+    }
+
+    // Yield to the event loop between deadline checks. Only one private
+    // message is in flight. A coarse or frozen clock cannot loop forever.
+    function refine() {
+      timer = null;
+      if (!enabled || document.hidden || !pending.size ||
+          performance.now() + .1 >= deadline || ++turns >= 256) {
+        wake();
+        return;
+      }
+      channel.port2.postMessage(0);
     }
 
     function schedule() {
       const wait = deadline - performance.now();
       if (!delayed || wait < 1) return wake();
-      // At 240 Hz a fractional early tick can turn the next 4 ms timer
-      // into a 5 ms timer. Keep the original deadline so the phase can
-      // catch up, and allow full correction after 1 ms of accumulated lead.
+      // After repeated stalls, start the 240 Hz timer slightly early.
+      // Let input advance the deadline during the final fraction of a frame.
+      if (period === 1000 / 240 && wait >= 2 && !document.hidden &&
+          typeof MessageChannel === 'function') {
+        if (!channel) {
+          channel = new MessageChannel();
+          const current = channel;
+          current.port1.onmessage = () => {
+            if (channel === current) refine();
+          };
+        }
+        turns = 0;
+        timer = setTimeout(refine, Math.max(1, wait - 1.2));
+        return;
+      }
       const cap = period === 1000 / 240 && wait < period + 1;
       timer = setTimeout(wake, cap ? Math.min(wait, period) : wait);
     }
@@ -110,8 +137,13 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
       last = -Infinity;
       skipped = delayed = false;
       stalls = 0;
-      if (timer !== null) {
-        clearTimeout(timer);
+      if (channel) {
+        channel.port1.close();
+        channel.port2.close();
+        channel = null;
+      }
+      if (timer !== null || turns > 0) {
+        if (timer !== null) clearTimeout(timer);
         wake();
       }
       for (const type of ['keydown', 'keyup', 'mousedown', 'mouseup']) {

@@ -43,6 +43,8 @@ On macOS, **Sync 1x** and **Uncapped 1x** use the corresponding mode with Chromi
 
 On macOS, **Uncapped 1x + Full Pipeline (Experimental)** asks Chromium to run all compositor stages before drawing. To try it, select the mode, quit with ⌘Q, reopen Mono and select **Game → Pace (Uncapped) → Pace 240** on the game page. This applies to all sites and can substantially increase CPU and power use. In a short Orbit check without input, combined CPU use rose from about 63% to 281% (100% per core). To revert, select **Uncapped 1x** and restart. See the [Orbit comparison](bench/full-pipeline.md).
 
+For lower CPU use, choose **Uncapped 1x**, restart and select **Pace 240** on the game page. After repeated slow callbacks, this mode uses a timer and short checks between tasks to schedule the next update. In a before-and-after test of Uncapped 1x, median CPU use fell from 68.1% to 60.8%, while gaps over 16.67 ms rose from two to four across three runs. In [paired Orbit tests](bench/pace-cpu.md), average callback rates were similar to Full Pipeline, but Full Pipeline kept the slowest 1% of callbacks more consistent.
+
 ### Scale and window size
 
 Choose **Game → Auto Scale** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. Auto restores one step after about five seconds of stable frame intervals. If it has to drop back soon after an upgrade, it waits for about ten stable seconds before retrying that scale, then about fifteen after another failed attempt. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.

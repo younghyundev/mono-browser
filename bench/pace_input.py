@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 
+import cpu_usage
 from check_backend import Page
 from check_render import orbit_session
 from input_latency import summarize
@@ -43,7 +44,7 @@ SCENE = """
 """
 
 
-def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=None):
+def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=None, cpu=False):
     rng = random.Random(42 + pair)
     name = "Chrome" if mode == "Chrome" else "Mono"
     paced = mode in (None, "Pace")
@@ -76,6 +77,8 @@ def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=Non
                 raise RuntimeError("Pace not active")
         x, y = js(SCENE)
         time.sleep(1)
+        if cpu:
+            before = cpu_usage.snapshot(call.pid)
         start = js("performance.now()")
         for i in range(count):
             for mouse in ([False, True] if i % 2 else [True, False]):
@@ -90,6 +93,8 @@ def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=Non
                              key="a", code="KeyA", windowsVirtualKeyCode=65, timestamp=time.time())
         time.sleep(.1)
         data = js("readTimings()")
+        if cpu:
+            usage = cpu_usage.percent(before, cpu_usage.snapshot(call.pid))
     if data["hidden"] or data["lost"] or any(len(v) != count for v in data["inputs"].values()):
         raise RuntimeError("Incomplete scene or input stream")
     frames = data["frames"]
@@ -102,6 +107,8 @@ def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=Non
     if pipeline is not None:
         mode = "pipeline" if pipeline else "base"
         stats.extend(data["inputs"]["mousedown"][0])
+    if cpu:
+        stats.append(usage)
     for event, rows in data["inputs"].items():
         values = [*summarize(rows), *stats]
         yield [pair, mode or header.name, hz if paced else "", event, count, *(round(v, 3) for v in values)]
@@ -115,6 +122,7 @@ if __name__ == "__main__":
     parser.add_argument("--compare", action="store_true", help="Compare Chrome and three Mono modes")
     parser.add_argument("--startup", action="store_true", help="Also record the first three gaps and warmup stalls")
     parser.add_argument("--pipeline", action="store_true", help="Compare saved Uncapped 1x and Full Pipeline modes")
+    parser.add_argument("--cpu", action="store_true", help="Sample macOS process-tree CPU over the input window")
     args = parser.parse_args()
     if sum((args.compare, args.pipeline, bool(args.headers))) != 1 or args.count < 1:
         parser.error("Provide --compare, --pipeline or one or more headers, and a positive count")
@@ -122,7 +130,8 @@ if __name__ == "__main__":
     writer.writerow(["pair", "mode" if args.compare or args.pipeline else "header", "target", "event", "count", "dispatch_ms", "wait_ms",
                      "total_ms", "p95_ms", "raf_hz", "low_hz", "p99_ms", "peak_ms", "over8", "over16"] +
                     (["gap1_ms", "gap2_ms", "gap3_ms", "warmup_over16"] if args.startup else []) +
-                    (["first_mouse_dom_ms", "first_mouse_wait_ms", "first_mouse_total_ms"] if args.pipeline else []))
+                    (["first_mouse_dom_ms", "first_mouse_wait_ms", "first_mouse_total_ms"] if args.pipeline else []) +
+                    (["cpu_percent"] if args.cpu else []))
     with LoopbackServer(("127.0.0.1", 0), Page) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -133,7 +142,7 @@ if __name__ == "__main__":
                 for pair in range(1, 4):
                     for enabled in (pair % 2 == 0, pair % 2 != 0):
                         writer.writerows(measure(url, header, pair, args.hz, args.count,
-                                                 startup=args.startup, pipeline=enabled))
+                                                 startup=args.startup, pipeline=enabled, cpu=args.cpu))
                         sys.stdout.flush()
             elif args.compare:
                 modes = ["Chrome", "Sync", "Uncapped", "Pace"]
@@ -141,12 +150,12 @@ if __name__ == "__main__":
                 for pair in range(1, 5):
                     for offset in (0, 1, 3, 2):
                         mode = modes[(pair - 1 + offset) % 4]
-                        writer.writerows(measure(url, header, pair, args.hz, args.count, mode, args.startup))
+                        writer.writerows(measure(url, header, pair, args.hz, args.count, mode, args.startup, cpu=args.cpu))
                         sys.stdout.flush()
             else:
                 for pair in range(1, 4):
                     for header in args.headers if pair % 2 else reversed(args.headers):
-                        writer.writerows(measure(url, header, pair, args.hz, args.count, startup=args.startup))
+                        writer.writerows(measure(url, header, pair, args.hz, args.count, startup=args.startup, cpu=args.cpu))
                         sys.stdout.flush()
         finally:
             server.shutdown()
