@@ -115,13 +115,21 @@ bool LargeHeapSelected() {
 }
 #endif
 
-enum class RenderMode { Sync, Uncapped, Uncapped1x, Sync1x };
+enum class RenderMode { Sync, Uncapped, Uncapped1x, Sync1x, Pipeline1x };
+
+constexpr char kPipelineSwitch[] = "run-all-compositor-stages-before-draw";
+
+bool IsUncapped(RenderMode mode) {
+  return mode == RenderMode::Uncapped || mode == RenderMode::Uncapped1x ||
+         mode == RenderMode::Pipeline1x;
+}
 
 RenderMode SavedMode() {
   std::ifstream file(ModePath());
   std::string name;
   std::getline(file, name);
 #if defined(OS_MAC)
+  if (name == "pipeline-1x") return RenderMode::Pipeline1x;
   if (name == "sync-1x") return RenderMode::Sync1x;
   if (name == "uncapped-1x") return RenderMode::Uncapped1x;
 #endif
@@ -132,8 +140,10 @@ RenderMode ActiveMode() {
   auto flags = CefCommandLine::GetGlobalCommandLine();
   const bool uncapped = flags->HasSwitch("disable-frame-rate-limit");
 #if defined(OS_MAC)
-  if (flags->GetSwitchValue("force-device-scale-factor") == "1")
+  if (flags->GetSwitchValue("force-device-scale-factor") == "1") {
+    if (uncapped && flags->HasSwitch(kPipelineSwitch)) return RenderMode::Pipeline1x;
     return uncapped ? RenderMode::Uncapped1x : RenderMode::Sync1x;
+  }
 #endif
   return uncapped ? RenderMode::Uncapped : RenderMode::Sync;
 }
@@ -142,12 +152,15 @@ RenderMode NextMode(RenderMode current) {
   if (current == RenderMode::Sync) return RenderMode::Uncapped;
 #if defined(OS_MAC)
   if (current == RenderMode::Uncapped) return RenderMode::Uncapped1x;
-  if (current == RenderMode::Uncapped1x) return RenderMode::Sync1x;
+  if (current == RenderMode::Uncapped1x) return RenderMode::Pipeline1x;
+  if (current == RenderMode::Pipeline1x) return RenderMode::Sync1x;
 #endif
   return RenderMode::Sync;
 }
 
 const char* ModeLabel(RenderMode mode) {
+  if (mode == RenderMode::Pipeline1x)
+    return MenuText("Uncapped 1x + 전체 합성 (실험)", "Uncapped 1x + Full Pipeline (Experimental)");
   if (mode == RenderMode::Uncapped1x) return "Uncapped 1x";
   if (mode == RenderMode::Sync1x) return "Sync 1x";
   return mode == RenderMode::Uncapped ? "Uncapped" : "Sync";
@@ -459,7 +472,7 @@ class GameClient : public SimpleHandler {
     if (flags->HasSwitch("auto-dpr")) baseline_ = DensityController::Automatic;
     else if (flags->HasSwitch("low-dpr")) baseline_ = DensityController::Fixed;
     const auto mode = ActiveMode();
-    if (mode == RenderMode::Uncapped1x || mode == RenderMode::Uncapped)
+    if (IsUncapped(mode))
       pace_keys_ = new PaceKeys();
   }
   bool hud = false;
@@ -785,6 +798,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     switch (command) {
       case ChooseUncapped: return RenderMode::Uncapped;
       case ChooseUncapped1x: return RenderMode::Uncapped1x;
+      case ChoosePipeline: return RenderMode::Pipeline1x;
       case ChooseSync1x: return RenderMode::Sync1x;
       default: return RenderMode::Sync;
     }
@@ -864,6 +878,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       case ChooseSync:
       case ChooseUncapped:
       case ChooseUncapped1x:
+      case ChoosePipeline:
       case ChooseSync1x: {
         const auto mode = ChosenMode(command);
         state.checked = SavedMode() == mode;
@@ -949,11 +964,13 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       case ChooseSync:
       case ChooseUncapped:
       case ChooseUncapped1x:
+      case ChoosePipeline:
       case ChooseSync1x:
       case Mode: {
         const auto next = command == Mode ? NextMode(SavedMode()) : ChosenMode(command);
         std::ofstream file(ModePath());
-        file << (next == RenderMode::Sync1x ? "sync-1x" :
+        file << (next == RenderMode::Pipeline1x ? "pipeline-1x" :
+                 next == RenderMode::Sync1x ? "sync-1x" :
                  next == RenderMode::Uncapped1x ? "uncapped-1x" :
                  next == RenderMode::Uncapped ? "uncapped" : "sync") << '\n';
         file.close();
@@ -1141,11 +1158,17 @@ void SimpleApp::OnBeforeCommandLineProcessing(
     command_line->AppendSwitchWithValue("js-flags", kLargeHeapFlag);
 #endif
   const auto mode = SavedMode();
-  if ((mode == RenderMode::Uncapped1x || mode == RenderMode::Sync1x) &&
+  if ((mode == RenderMode::Uncapped1x || mode == RenderMode::Sync1x ||
+       mode == RenderMode::Pipeline1x) &&
       !command_line->HasSwitch("force-device-scale-factor")) {
     command_line->AppendSwitchWithValue("force-device-scale-factor", "1");
   }
-  if (mode == RenderMode::Uncapped || mode == RenderMode::Uncapped1x) {
+  // A launch-time scale override takes precedence over a saved 1x preset.
+  if (mode == RenderMode::Pipeline1x &&
+      command_line->GetSwitchValue("force-device-scale-factor") == "1") {
+    command_line->AppendSwitch(kPipelineSwitch);
+  }
+  if (IsUncapped(mode)) {
     command_line->AppendSwitch("disable-frame-rate-limit");
   }
 }

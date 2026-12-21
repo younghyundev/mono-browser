@@ -71,6 +71,11 @@
   add(render, @"Sync", mono::ChooseSync, @"");
   add(render, @"Uncapped", mono::ChooseUncapped, @"");
   add(render, @"Uncapped 1x", mono::ChooseUncapped1x, @"");
+  add(render, text(@"Uncapped 1x + 전체 합성 (실험)", @"Uncapped 1x + Full Pipeline (Experimental)"),
+      mono::ChoosePipeline, @"");
+  render.itemArray.lastObject.toolTip = text(
+      @"CPU 사용량과 전력 소모가 크게 늘 수 있습니다. 재시작 후 모든 사이트에 적용됩니다.",
+      @"May significantly increase CPU and power use. Applies to all sites after restart.");
   add(render, @"Sync 1x", mono::ChooseSync1x, @"");
   add(game, text(@"V8 64 MiB (실험)", @"V8 64 MiB (Experimental)"), mono::LargeHeap, @"");
   add(game, text(@"중간 배율 (DPR 0.85)", @"Medium Scale (DPR 0.85)"), mono::MediumDensity, @"");
@@ -78,7 +83,7 @@
   add(game, text(@"자동 배율", @"Auto Scale"), mono::AutoDensity, @"");
   [game addItem:[NSMenuItem separatorItem]];
   NSMenu* pace = menu(game, @"Pace (Uncapped)");
-  game.itemArray.lastObject.toolTip = text(@"Uncapped 또는 Uncapped 1x에서 웹페이지의 갱신 빈도를 조절합니다.", @"Adjust page update frequency in Uncapped or Uncapped 1x mode.");
+  game.itemArray.lastObject.toolTip = text(@"모든 Uncapped 모드에서 웹페이지의 갱신 빈도를 조절합니다.", @"Adjust page update frequency in any Uncapped mode.");
   add(pace, @"Pace 120 (⇧F7)", mono::Pace120, @"");
   add(pace, @"Pace 240 (⇧F8)", mono::Pace240, @"");
   add(pace, text(@"Pace 288 (실험 · ⇧F9)", @"Pace 288 (Experimental · ⇧F9)"), mono::Pace288, @"");

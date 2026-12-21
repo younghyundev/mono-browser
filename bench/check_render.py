@@ -130,7 +130,7 @@ def check_auto(call):
 
 @contextmanager
 def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
-                  low_dpr=False, auto_dpr=False, switches=(), probe_url=None):
+                  low_dpr=False, auto_dpr=False, switches=(), probe_url=None, pipeline=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -157,8 +157,8 @@ def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
                 args.append("--low-dpr")
             if compact:
                 args.append("--compact")
-            if one_x or sync_one_x:
-                mode = "sync-1x" if sync_one_x else "uncapped-1x"
+            if pipeline or one_x or sync_one_x:
+                mode = "pipeline-1x" if pipeline else ("sync-1x" if sync_one_x else "uncapped-1x")
                 (Path(profile) / "render-mode.txt").write_text(mode + "\n")
         else:
             args.extend(["--user-data-dir=" + profile, "--app=" + (probe_url or (HERE / "orbit.html").as_uri())])

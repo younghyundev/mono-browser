@@ -41,6 +41,8 @@ Sync is the default and keeps the browser’s normal synchronization. Uncapped a
 
 On macOS, **Sync 1x** and **Uncapped 1x** use the corresponding mode with Chromium’s display scale set to 1. This can reduce the number of pixels rendered on Retina displays. Text and images may look softer. The result depends on window size and the game’s own resolution settings. See the [Retina scaling comparison](bench/kart-scale.md).
 
+On macOS, **Uncapped 1x + Full Pipeline (Experimental)** asks Chromium to run all compositor stages before drawing. To try it, select the mode, quit with ⌘Q, reopen Mono and select **Game → Pace (Uncapped) → Pace 240** on the game page. This applies to all sites and can substantially increase CPU and power use. In a short Orbit check without input, combined CPU use rose from about 63% to 281% (100% per core). To revert, select **Uncapped 1x** and restart. See the [Orbit comparison](bench/full-pipeline.md).
+
 ### Scale and window size
 
 Choose **Game → Auto Scale** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. Auto restores one step after about five seconds of stable frame intervals. If it has to drop back soon after an upgrade, it waits for about ten stable seconds before retrying that scale, then about fifteen after another failed attempt. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.
@@ -77,7 +79,7 @@ Rendering mode and V8 settings apply to the whole app. In Sync, Mono applies onl
 
 ### Pace (experimental)
 
-Restart in **Uncapped** or, on Mac, **Uncapped 1x**. Open an HTTP or HTTPS game page. On macOS choose **Game → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 288 and off. On either platform, click the game area to use the shortcuts below.
+Restart in any **Uncapped** mode. Open an HTTP or HTTPS game page. On macOS choose **Game → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 288 and off. On either platform, click the game area to use the shortcuts below.
 
 Pace adjusts animation callbacks on the main page. Actual display rates vary. Games using embedded frames, workers or previously cached callbacks may be unaffected. If a game behaves unexpectedly, turn Pace off, update any saved profile and reload.
 

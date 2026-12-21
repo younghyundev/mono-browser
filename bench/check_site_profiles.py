@@ -156,6 +156,32 @@ def check(exe):
             rate = js("window.rate")
             assert rate < 130, rate
             print(f"WebGL after profile restore, target 120, observed {rate:.1f} callbacks/s")
+            render = f'menu 1 of menu item "렌더링 모드 (재시작 후 적용)" of {GAME}'
+            pipeline = "Uncapped 1x + 전체 합성 (실험)"
+            mode = Path(profile) / "render-mode.txt"
+            click(pipeline, render)
+            wait(lambda: mode.read_text().strip() == "pipeline-1x")
+
+        # Reuse the menu's file without forcing a test mode on launch.
+        with orbit_session("Mono", exe, probe_url=first + "orbit", switches=KOREAN) as call:
+            expect(1, True)
+            click("Uncapped 1x", render)
+            wait(lambda: mode.read_text().strip() == "uncapped-1x")
+            wait(lambda: applescript(call.pid, f'return exists menu item "{pipeline} (현재)" of {render}') == "true")
+
+        with orbit_session("Mono", exe, probe_url=first + "orbit", switches=KOREAN) as call:
+            expect(1, True)
+            click(pipeline, render)
+            wait(lambda: applescript(call.pid, f'return exists menu item "Uncapped 1x (현재)" of {render}') == "true")
+            wait(lambda: mode.read_text().strip() == "pipeline-1x")
+            print("Verified Full Pipeline selection, active mode, saved Pace and rollback")
+
+        with orbit_session("Mono", exe, switches=(*KOREAN, "--enable-automation",
+                                                  "--force-device-scale-factor=2")) as call:
+            flags = call("Browser.getBrowserCommandLine")["arguments"]
+            assert "--force-device-scale-factor=2" in flags
+            assert "--run-all-compositor-stages-before-draw" not in flags
+            print("Verified explicit scale override disables the saved 1x pipeline")
 
 
 if __name__ == "__main__":

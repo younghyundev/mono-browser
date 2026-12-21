@@ -43,11 +43,12 @@ SCENE = """
 """
 
 
-def measure(url, header, pair, hz, count, mode=None, startup=False):
+def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=None):
     rng = random.Random(42 + pair)
     name = "Chrome" if mode == "Chrome" else "Mono"
     paced = mode in (None, "Pace")
-    with orbit_session(name, APPS[name], one_x=paced or mode == "Uncapped", probe_url=url) as call:
+    with orbit_session(name, APPS[name], one_x=(paced or mode == "Uncapped") and not pipeline,
+                       probe_url=url, pipeline=bool(pipeline)) as call:
         def js(expression):
             r = call("Runtime.evaluate", expression=expression, returnByValue=True)
             if "exceptionDetails" in r:
@@ -60,6 +61,8 @@ def measure(url, header, pair, hz, count, mode=None, startup=False):
             if time.monotonic() >= deadline:
                 raise RuntimeError("Orbit scene did not initialize")
             time.sleep(.05)
+        if pipeline is not None and js("devicePixelRatio") != 1:
+            raise RuntimeError("Expected 1x for the compositor comparison")
         if mode:
             call("Emulation.setDeviceMetricsOverride", width=960, height=640,
                  deviceScaleFactor=1, mobile=False)
@@ -96,6 +99,9 @@ def measure(url, header, pair, hz, count, mode=None, startup=False):
             raise RuntimeError("Insufficient warmup frames")
         stats.extend(frames[i+1] - frames[i] for i in range(3))
         stats.append(sum(b - a > 1000 / 60 for a, b in zip(frames, frames[1:]) if b <= start))
+    if pipeline is not None:
+        mode = "pipeline" if pipeline else "base"
+        stats.extend(data["inputs"]["mousedown"][0])
     for event, rows in data["inputs"].items():
         values = [*summarize(rows), *stats]
         yield [pair, mode or header.name, hz if paced else "", event, count, *(round(v, 3) for v in values)]
@@ -108,20 +114,28 @@ if __name__ == "__main__":
     parser.add_argument("--count", type=int, default=60)
     parser.add_argument("--compare", action="store_true", help="Compare Chrome and three Mono modes")
     parser.add_argument("--startup", action="store_true", help="Also record the first three gaps and warmup stalls")
+    parser.add_argument("--pipeline", action="store_true", help="Compare saved Uncapped 1x and Full Pipeline modes")
     args = parser.parse_args()
-    if args.compare == bool(args.headers) or args.count < 1:
-        parser.error("Provide --compare or one or more headers, and a positive count")
+    if sum((args.compare, args.pipeline, bool(args.headers))) != 1 or args.count < 1:
+        parser.error("Provide --compare, --pipeline or one or more headers, and a positive count")
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(["pair", "mode" if args.compare else "header", "target", "event", "count", "dispatch_ms", "wait_ms",
+    writer.writerow(["pair", "mode" if args.compare or args.pipeline else "header", "target", "event", "count", "dispatch_ms", "wait_ms",
                      "total_ms", "p95_ms", "raf_hz", "low_hz", "p99_ms", "peak_ms", "over8", "over16"] +
-                    (["gap1_ms", "gap2_ms", "gap3_ms", "warmup_over16"] if args.startup else []))
+                    (["gap1_ms", "gap2_ms", "gap3_ms", "warmup_over16"] if args.startup else []) +
+                    (["first_mouse_dom_ms", "first_mouse_wait_ms", "first_mouse_total_ms"] if args.pipeline else []))
     with LoopbackServer(("127.0.0.1", 0), Page) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/orbit"
-            if args.compare:
-                header = Path(__file__).resolve().parents[1] / "src/kart_pacing.h"
+            header = Path(__file__).resolve().parents[1] / "src/kart_pacing.h"
+            if args.pipeline:
+                for pair in range(1, 4):
+                    for enabled in (pair % 2 == 0, pair % 2 != 0):
+                        writer.writerows(measure(url, header, pair, args.hz, args.count,
+                                                 startup=args.startup, pipeline=enabled))
+                        sys.stdout.flush()
+            elif args.compare:
                 modes = ["Chrome", "Sync", "Uncapped", "Pace"]
                 # Balance each mode's position and immediate predecessor.
                 for pair in range(1, 5):
