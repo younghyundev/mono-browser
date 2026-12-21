@@ -1,12 +1,81 @@
 # Mono Browser
 
-macOS와 Windows용 단일 창 웹게임 브라우저. 게임 하나를 넓게 보여주고 주소창, 즐겨찾기, 프레임 측정에 집중합니다.
+[한국어](README.ko.md)
 
-CEF 기반 실험 프로젝트입니다. 실제 게임에서 Chrome 대비 성능은 아직 측정하지 않았습니다.
+Mono Browser is an experimental CEF-based, single-window web game browser for macOS and Windows. It gives one game room to play, with an address bar, favorites, and frame measurements. Performance against Chrome in actual games has not yet been measured.
 
-## 개발 빌드
+## Get started
 
-Python 3.12 이상과 CMake 3.31을 사용합니다. Apple Silicon Mac은 Xcode 및 Ninja, Windows x64는 Visual Studio C++ 데스크톱 개발 도구가 필요합니다.
+Enter a game URL in the address bar and press Enter. URLs without a scheme use HTTPS. On macOS, the address bar is the only control in the window. Use the menu bar at the top of the screen for the other controls. Windows uses a toolbar.
+
+On macOS, **이동** contains address selection (⌘L), opening the entered address, Back (⌘[), Reload (⌘R), **라이브러리**, and adding or removing favorites (⌘D). **보기** contains fullscreen (F11), compact and restore, the performance HUD, mute (⇧⌘M), and the start screen. **게임** contains rendering modes, V8 settings, scale controls, racing Pace modes, memory collection, and Orbit.
+
+On Windows, use **Library**, **Save**, and **Remove** to manage game URLs on this device. **HUD** shows the top document’s rAF rate, P95 and longest interval, and time from the latest key event to the next callback, updated every second. **Mute** toggles game audio. **Orbit** opens an offline WebGL 2 benchmark. F11 toggles fullscreen and hides the toolbar. Mac keyboard settings may require Fn + F11.
+
+On macOS, choose **보기 → 시작 화면** and select **흑백 광선** (default), **붉은 서킷**, or **푸른 크롬**. The start screen changes immediately, or when you open **이동 → 라이브러리** during a game. The selection persists across restarts and saved favorites appear below the image.
+
+The browser has one window. Login or payment flows requiring a new window may be blocked. Favorites store complete URLs as plain text, so do not save addresses containing login tokens. On macOS they are stored in `~/Library/Application Support/Mono Browser/`. Existing GameBrowser favorites are copied to the new folder on first launch and the originals are preserved.
+
+## Performance and display tips
+
+### Rendering modes
+
+Sync is the default and keeps the browser’s normal synchronization. Uncapped attempts to remove Chromium’s frame limit and can increase power use, heat, and stutter. On macOS choose a mode under **게임 → 렌더링 모드 (재시작 후 적용)**. On Windows click **Sync** or **Uncapped** to select the next mode. Quit the app completely and reopen it to apply the choice. The previous setting remains active while a restart is pending. Select the current mode again to cancel a pending change. The setting applies to all games.
+
+The Mac-only **Sync 1x** keeps synchronization at a display scale of 1 and is recommended for reducing booster stutter in Kartweb. It may increase the wait from input to the next update. **Uncapped 1x** removes the frame limit and fixes Chromium’s display scale at 1, potentially reducing pixel work on Retina displays. Text and images may look blurry, and actual resolution depends on window size and game settings. See the [Kartweb Retina scale comparison](bench/kart-scale.md).
+
+For racing Pace modes on Mac, restart in Uncapped 1x, open kartweb.app, and click the game. Select **게임 → 레이싱 게임 (Uncapped 1x)** or use the shortcuts below. Selecting the same mode or pressing its shortcut again turns it off. Another shortcut switches modes immediately. Reloading resets it. The numbers are target animation callbacks per second. Pressing or releasing a key advances the next callback in all three modes.
+
+| Shortcut | Mode | When to try it |
+| --- | --- | --- |
+| Shift+F7 | Pace 120 | Reduce GPU work |
+| Shift+F8 | Pace 240 | Seek shorter frame intervals during boosts |
+| Shift+F9 | Pace 288 (experimental) | Seek shorter [callback intervals during drifting](bench/kart-288.md) |
+
+In a small [Chromium presentation feedback study](bench/kart-presentation.md) on an Apple M4 Pro at 1264 × 711, Pace 240 had a maximum feedback interval of 8.334 ms in all three runs. Pace 288 had a shorter median interval from the last submission in each group to feedback. Three runs per mode, trace overhead, and the later measurement of Pace 120 limit the conclusion. Feedback does not identify the frame actually displayed or measure input-to-photon latency, and the app default remains unchanged.
+
+Further measurements cover [compositing and GPU load](bench/kart-load.md), [input delay and pacing](bench/kart-pacing.md), [macOS single runs](bench/kart-signed.md), [12 repeated runs and memory](bench/kart-endurance.md), and [Pace callback-list reuse](bench/kart-batch.md). [Drift, boost, and input](bench/kart-input.md) and [additional GPU wait measurements](bench/kart-boost.md) found Sync more stable during boosts. The [GPU command wait comparison](bench/kart-gpu.md) counts waits and consecutive delays after boosts at the same resolution. If local timing records exist, reaggregate them with `python bench/gpu_wait.py bench/runs/gpu-20261221/*.json`.
+
+### Scale and window size
+
+Choose **게임 → 자동 배율** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. After intervals stabilize, quality is restored in steps after waiting at least about five seconds per step. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.
+
+Click **A 1x**, **A .85**, or **A .675** to turn automatic adjustment off and return to the current rendering mode’s default scale. Auto stays active in the current window and starts its assessment at 1x on each new page. Use `--auto-dpr` to start with Auto enabled. Auto takes precedence when combined with `--low-dpr`.
+
+Auto uses the top document’s canvas and browser update intervals. Its effect is limited when a canvas exists only inside a frame or a game fixes its own resolution. Switching scales can briefly interrupt the image. One or two late frames intentionally do not trigger a scale change. See [boost and transition tests](bench/kart-auto.md).
+
+On macOS, **게임 → 중간 배율 (DPR 0.85)** fixes the pixel scale at 0.85 while keeping the window size. It reduces GPU work from the default 1x while retaining more detail than the low setting. It turns off Auto and low scale. Select it again to restore the default. It resets on restart. See [GPU wait and memory at different scales with Pace 288](bench/kart-steady.md).
+
+Choose **게임 → 저배율 (DPR 0.675)** on macOS or **DPR** on Windows to fix the page’s device pixel ratio at 0.675. Select it again to restore the previous scale. It stays active across pages in the same window, resets when the app reopens, and can be enabled at launch with `--low-dpr`. Auto and DPR cannot be active together. This helps games that resize their canvas with the scale, though text and images may blur and games with fixed internal resolutions may not change. The [Kartweb single-practice measurement](bench/kart-dpr.md) used macOS Uncapped 1x with Compact off.
+
+In a normal window choose **보기 → 작은 창 (864 × 486)** on macOS or **Compact** on Windows to set the game area to 864 × 486 without restarting. Use **창 크기 복원** or **Restore** to restore the previous size and position. First exit maximized or fullscreen mode. The size lasts for the current session. Use `--compact` to start small. These dimensions are logical units before display scaling. On Retina, choose Uncapped 1x and restart for the conditions in the [Kartweb practice run](bench/kart-compact.md). Text and game controls may become small.
+
+### HUD and experimental controls
+
+The HUD’s **Key→rAF** is the time from the latest key input event to the next update callback. **DOM** measures from the event timestamp to the page’s HUD listener and **Wait** measures from that listener to the next callback. Values are milliseconds and independent rounding can make their sum differ by 0.1 ms. Physical keyboard and monitor latency are excluded. Input values are not saved and events from text fields are excluded. Long frames over 33.33 ms are shown in orange. See the [Sync 1x input latency experiment](bench/key-latency.md).
+
+On macOS, pause the game before choosing **게임 → 메모리 회수 요청 (일시정지 권장)**. It requests one garbage collection from the current page and does not pause the game. In a [single practice measurement](bench/kart-resident.md), update callbacks stopped for about 106 ms and memory savings diminished over time. Avoid it while driving.
+
+The Mac-only **게임 → V8 64 MiB (실험)** can be tried once. The [V8 experiment](bench/kart-v8.md) observed fewer collections during a run and higher renderer memory use. Quit with ⌘Q and reopen to apply changes. The setting remains enabled until explicitly turned off.
+
+## Orbit benchmark
+
+Open Orbit, press the benchmark start button, and leave its window unobscured for about 30 seconds. Each stage has a three-second warmup followed by 12 seconds of measurement. Orbit plays no audio and fetches no external assets.
+
+| Stage | Render resolution | Instances | Triangles submitted per frame |
+| --- | --- | --- | --- |
+| 1 | 1280 × 720 | 960 | 215,040 |
+| 2 | 1920 × 1080 | 4,800 | 1,075,200 |
+
+Rotating asteroids are submitted in one instanced draw call with depth testing, back-face culling, and lighting shaders. Actual pixel work depends on occluded faces and objects outside the camera.
+
+Average rAF/s converts the arithmetic mean interval to a rate. 1% Low converts the mean of the slowest 1% of intervals to a rate. P95 and P99 are the 95th and 99th percentile frame intervals, where shorter is more stable. The displayed long-interval count includes intervals more than 0.05 ms over a 30 Hz interval. Reports show a ratio.
+
+HUD and Orbit measure requestAnimationFrame intervals. They do not directly measure a game engine’s internal FPS, GPU completion, actual display output, or input latency. See the [Apple M4 Pro results](bench/2026-12-21.md) and [Kartweb single time-attack benchmark](bench/kartweb-2026-12-21.md). Results depend on the tested hardware, workload, and settings.
+
+## Build and developer benchmarks
+
+Use Python 3.12 or newer and CMake 3.31. Apple Silicon Macs need Xcode and Ninja. Windows x64 needs the Visual Studio C++ desktop development tools.
 
 ```sh
 python3 -m venv .venv
@@ -15,124 +84,21 @@ python -m pip install 'cmake>=3.31,<4' ninja
 python build.py
 ```
 
-Windows PowerShell에서는 `py -3 -m venv .venv`, `.venv\Scripts\Activate.ps1`로 시작하세요.
-빌드 스크립트는 CEF 공식 배포본의 체크섬을 확인하고 SDK 안의 cefsimple 플랫폼 진입점과 샌드박스 설정을 재사용합니다. 수정할 파일은 src 폴더에 둡니다.
+In Windows PowerShell, start with `py -3 -m venv .venv` and `.venv\Scripts\Activate.ps1`. The build script verifies the official CEF distribution checksum and reuses the cefsimple platform entry points and sandbox configuration from the SDK. Put changed files in `src`. The macOS app is at `build-mac/tests/cefsimple/Release/Mono Browser.app`. The Windows executable is `MonoBrowser.exe`.
 
-macOS 실행 경로는 `build-mac/tests/cefsimple/Release/Mono Browser.app`입니다. Windows 실행 파일은 `MonoBrowser.exe`입니다. 기존 GameBrowser 즐겨찾기는 처음 실행할 때 새 폴더로 복사하며 원본을 보존합니다.
+### Local macOS signing
 
-### Mac 로컬 서명
+If `~/Library/Application Support/Mono Browser/Signing/identity.sha1` contains the 40-character fingerprint of a local code-signing certificate, `python build.py` signs libraries, CEF, helper apps, and the main app in that order after the build. Keep the private key in the Mac keychain. Without the file, the existing development build method remains in use. If the file exists but the certificate or private key is unavailable, signing fails and the build stops.
 
-`~/Library/Application Support/Mono Browser/Signing/identity.sha1`에 로컬 코드 서명 인증서의 40자리 지문이 있으면 `python build.py`가 빌드 후 라이브러리, CEF, 도우미 앱, 본체 순으로 서명한다. 개인 키는 Mac 키체인에 둔다. 파일이 없으면 기존 개발 빌드 방식을 유지한다. 파일이 있는데 인증서나 개인 키를 사용할 수 없으면 서명 오류로 빌드가 중단된다.
+The code-signing requirement is pinned to the certificate and app identifier. Moving from ad hoc signing may cause macOS to request Chromium Safe Storage access again. A replacement certificate is treated as a different signature. This is for local development. Distribution requires a separate Developer ID and notarization. Only Mono benchmarks using temporary profiles use a test keychain.
 
-인증서와 앱 식별자로 코드 서명 요구사항을 고정한다. 기존 임시 서명에서 전환할 때 macOS가 Chromium Safe Storage 접근을 다시 요청할 수 있다. 인증서를 교체하면 다른 서명으로 인식된다. 로컬 개발용이며 배포용 Developer ID와 공증은 별도로 필요하다. 임시 프로필을 쓰는 Mono 벤치마크만 테스트 키체인을 사용한다.
+### WebGPU compatibility
 
-[Apple M4 Pro 측정 결과](bench/2026-12-21.md)
+The [direct WebGPU rendering experiment in Orbit](bench/orbit-backend.md) is a local development test. Enabling WebGL-on-WebGPU translation in this build terminates the renderer, so the default WebGL path remains in use. On macOS, `python bench/check_backend.py --orbit --repeat 6` compares 3D output and work time for the two APIs without the translation option.
 
-## 첫 실행
+### Compare with Chrome on macOS
 
-주소창에 게임 주소를 입력하고 Enter를 누릅니다. 주소에 스킴을 생략하면 HTTPS를 사용합니다.
-
-macOS에서는 주소창만 창 위에 표시됩니다. 화면 맨 위 메뉴 막대에서 기능을 선택하세요.
-
-| 메뉴 | 기능 |
-| --- | --- |
-| 이동 | 주소창 선택(⌘L), 입력한 주소 열기, 뒤로(⌘[), 새로고침(⌘R), 라이브러리, 즐겨찾기 추가·삭제(⌘D) |
-| 보기 | 전체 화면(F11), 작은 창·복원, 성능 표시(HUD), 음소거(⇧⌘M), 시작 화면 |
-| 게임 | 렌더링 모드, V8 64 MiB 실험 설정, 중간 배율, 저배율, 자동 배율, 레이싱 게임 Pace 120·240·288, 메모리 회수 요청, Orbit 벤치마크 |
-
-렌더링 모드와 V8 설정은 ⌘Q로 종료하고 다시 열면 적용됩니다. V8 설정은 직접 끄기 전까지 유지됩니다. 게임 → 레이싱 게임 (Uncapped 1x)에서 Pace를 선택하세요. 현재 지원 사이트는 kartweb.app입니다. 메뉴를 다시 선택하면 해제됩니다.
-
-macOS의 **보기 → 시작 화면**에서 흑백 광선(기본), 붉은 서킷, 푸른 크롬 중 하나를 선택합니다. 시작 화면에서는 즉시 바뀌며 게임 중에는 **이동 → 라이브러리**를 열 때 적용됩니다. 선택은 재시작 후에도 유지됩니다. 저장한 즐겨찾기는 이미지 하단에 표시됩니다.
-
-Windows에서는 기존 도구 모음을 사용합니다.
-
-| 조작 | 동작 |
-| --- | --- |
-| Library · Save · Remove | 게임 주소를 이 기기에 저장하거나 목록에서 삭제 |
-| HUD | 1초마다 상단 문서의 rAF 빈도, P95와 최장 간격, 최근 키 입력부터 다음 콜백까지의 시간 표시 |
-| Sync · Uncapped · Uncapped 1x · Sync 1x (1x는 Mac 전용) | 클릭해 다음 실행 모드를 선택하고 앱을 완전히 종료한 뒤 다시 열기 |
-| Auto · A 1x · A .85 · A .675 | 자동 배율 켜기 또는 끄기. A 옆의 숫자는 현재 목표 배율 |
-| DPR · 0.675x | 창 크기를 유지하고 페이지의 픽셀 배율을 낮추거나 복원 |
-| Compact · Restore | 일반 창에서 게임 영역을 864×486으로 맞추거나 이전 창 크기와 위치로 복원 |
-| Mute | 현재 게임의 오디오 음소거 전환 |
-| F11 | 도구 모음을 숨기고 전체 화면으로 전환하거나 복귀. Mac의 키 설정에 따라 Fn + F11 필요 |
-| Orbit | 인터넷 없이 실행할 수 있는 WebGL 2 벤치마크 열기 |
-
-이 버전은 단일 창입니다. 새 창을 사용하는 로그인이나 결제는 차단될 수 있습니다. 즐겨찾기는 전체 URL을 일반 텍스트로 저장하므로 로그인 토큰이 포함된 주소는 저장하지 마세요. macOS에서는 `~/Library/Application Support/Mono Browser/`에 저장됩니다.
-
-## 렌더링 모드
-
-기본 Sync는 브라우저 기본 동기화를 유지합니다. Uncapped는 Chromium 프레임 제한 해제를 시도합니다. 전력 소모, 발열, 화면 끊김이 늘 수 있습니다. 재시작 표시가 있는 동안에는 이전 설정으로 동작합니다. 현재 모드를 다시 선택하면 변경을 취소합니다. 이 설정은 모든 게임에 공통으로 적용됩니다.
-
-macOS에서는 게임 → 렌더링 모드에서 원하는 모드를 바로 선택합니다. **Sync 1x**는 1배 화면 배율에서 동기화를 유지합니다. 카트웹에서 부스터 끊김을 줄이고 싶을 때 권장합니다. 입력 후 다음 갱신까지 대기 시간이 길어질 수 있습니다. **Uncapped 1x**는 프레임 제한을 해제하고 Chromium 화면 배율을 1배로 고정합니다. Retina에서 게임이 처리할 픽셀 수를 줄일 수 있지만 글자와 화면이 흐려질 수 있습니다. 실제 해상도는 창 크기와 게임 설정에 따라 달라집니다. [카트웹 Retina 배율 비교](bench/kart-scale.md)를 참고하세요.
-
-**레이싱 게임 Pace 모드** · Mac에서 Uncapped 1x로 재시작하고 지원 사이트에서 게임 화면을 클릭하세요. 같은 단축키를 다시 누르면 해제되고, 다른 단축키를 누르면 즉시 전환됩니다. 새로고침하면 초기화됩니다.
-
-| 단축키 | 모드 | 선택 기준 |
-|---|---|---|
-| Shift+F7 | Pace 120 | GPU 작업량을 줄이고 싶을 때 |
-| Shift+F8 | Pace 240 | 부스터 구간에서 더 짧은 프레임 간격을 원할 때 |
-| Shift+F9 | Pace 288 (실험) | [드리프트 구간의 콜백 간격](bench/kart-288.md)을 더 줄이고 싶을 때 |
-
-키를 누르거나 떼면 세 모드 모두 다음 콜백을 앞당깁니다. 숫자는 초당 애니메이션 콜백 목표입니다. [합성 횟수와 GPU 측정](bench/kart-load.md) · [입력 지연과 조절 방식](bench/kart-pacing.md) · [macOS 싱글 주행 비교](bench/kart-signed.md) · [12회 반복 주행과 메모리](bench/kart-endurance.md) · [Pace 콜백 목록 재사용 실험](bench/kart-batch.md)
-
-macOS에서 게임을 일시정지한 뒤 **게임 → 메모리 회수 요청 (일시정지 권장)** 을 누르면 현재 웹페이지에 가비지 컬렉션을 한 번 요청합니다. 게임이 자동으로 일시정지되지는 않습니다. [싱글 연습 측정](bench/kart-resident.md)에서 약 106ms 동안 화면 갱신 콜백이 끊겼고 메모리 절감 효과는 시간이 지나며 줄었습니다. 주행 중에는 사용을 피하세요.
-
-macOS에서 [V8 64MiB 실험 설정](bench/kart-v8.md)을 한 번만 적용해 볼 수 있습니다. 주행 중 GC 횟수가 줄었고 렌더러 메모리 사용량이 늘었습니다.
-
-[카트웹 드리프트·부스터·입력 비교](bench/kart-input.md)와 [GPU 대기 시간 추가 측정](bench/kart-boost.md)에서 Sync가 부스터 구간에서 더 안정적이었습니다. HUD의 **Key→rAF**는 최근 키 입력 이벤트부터 다음 갱신 콜백까지의 시간입니다. **DOM**은 이벤트 시각부터 페이지의 HUD 리스너가 호출되기까지, **Wait**는 그 뒤 다음 갱신 콜백이 실행되기까지 걸린 시간입니다. 단위는 ms이며 개별 반올림으로 합계에 0.1ms 차이가 날 수 있습니다. 실제 키보드나 모니터 지연은 포함하지 않습니다. [Sync 1x 입력 지연 실험](bench/key-latency.md)도 참고하세요. 입력값은 저장하지 않으며 텍스트 입력 필드의 이벤트는 제외합니다. HUD는 33.33ms를 넘는 긴 프레임이 있으면 해당 구간을 주황색으로 표시합니다.
-
-[카트웹 GPU 명령 대기 비교](bench/kart-gpu.md)는 같은 해상도에서 부스터 직후의 대기 시간과 연속 지연을 함께 집계합니다. 로컬 타이밍 기록이 있으면 `python bench/gpu_wait.py bench/runs/gpu-20261221/*.json`으로 재집계할 수 있습니다.
-
-## 자동 해상도
-
-**게임 → 자동 배율**(Windows에서는 Auto)를 누르면 창 크기는 그대로 두고 페이지의 픽셀 배율을 1배에서 시작합니다. 느린 프레임이 반복되면 0.85배, 0.675배 순서로 낮춥니다. 프레임 간격이 안정되면 단계별로 약 5초 이상 기다린 뒤 화질을 복원합니다. Retina 등 기본 배율이 1보다 큰 디스플레이에서는 Auto를 켜는 순간부터 글자가 흐려질 수 있습니다.
-
-- **A 1x**, **A .85**, **A .675**를 누르면 자동 조절이 꺼지고 현재 렌더링 모드의 기본 배율로 돌아갑니다.
-- **DPR**은 자동 조절 대신 0.675배로 고정합니다. Auto와 DPR은 동시에 켜지지 않습니다.
-- 자동 조절은 현재 창에서 유지되고 새 페이지마다 1배부터 다시 판단합니다. 켠 상태로 시작하려면 `--auto-dpr`을 사용합니다. `--low-dpr`을 함께 주면 Auto가 우선합니다.
-
-상단 문서의 캔버스와 브라우저 갱신 간격을 이용합니다. 프레임 안에만 캔버스가 있거나 자체 해상도를 고정하는 게임에서는 효과가 제한됩니다. 배율 전환 중 화면이 잠시 끊길 수도 있습니다. 한두 프레임만 늦는 경우는 의도적으로 배율을 유지합니다. [카트웹 부스터 실험과 전환 테스트](bench/kart-auto.md)를 참고하세요.
-
-## 창 크기를 유지하면서 해상도 낮추기
-
-macOS에서 **게임 → 중간 배율 (DPR 0.85)**을 선택하면 창 크기는 그대로 두고 픽셀 배율을 0.85로 고정합니다. 기본 1x에서 GPU 작업량을 줄이면서 기존 저배율보다 선명도를 유지하고 싶을 때 사용하세요. 자동 배율과 저배율은 해제되며 같은 항목을 다시 누르면 기본 배율로 돌아갑니다. 재시작하면 초기화됩니다. [Pace 288에서 배율별 GPU 대기와 메모리 비교](bench/kart-steady.md)
-
-게임을 열고 **게임 → 저배율**(Windows에서는 DPR)을 누르면 페이지에 전달하는 기기 픽셀 배율을 0.675로 고정합니다. 같은 항목을 다시 누르면 기존 배율로 돌아갑니다. 앱을 다시 열면 해제되며 처음부터 적용하려면 실행 옵션 `--low-dpr`을 사용하세요. 다른 페이지로 이동해도 같은 창에서는 적용이 유지됩니다.
-
-배율에 따라 캔버스 크기를 바꾸는 게임에서 효과가 있습니다. 글씨와 게임 화면이 흐려질 수 있고, 자체 해상도를 쓰는 게임은 변화가 없을 수 있습니다. [카트웹 싱글 연습 측정](bench/kart-dpr.md)은 macOS의 Uncapped 1x에서 Compact를 끄고 진행했습니다.
-
-## 작은 창에서 플레이하기
-
-일반 창에서 **보기 → 작은 창**(Windows에서는 Compact)를 누르면 재시작 없이 게임 영역을 864×486으로 조정합니다. **창 크기 복원**(Windows에서는 Restore)로 돌아갈 수 있습니다. 최대화나 전체 화면은 먼저 해제하세요. 창 크기 변경은 현재 실행에만 적용되며 처음부터 작은 창으로 열려면 실행 옵션 `--compact`를 사용하세요.
-
-크기는 화면 배율을 적용하기 전의 논리 단위입니다. macOS의 Retina 화면에서 [카트웹 연습 주행](bench/kart-compact.md)과 같은 조건을 원하면 먼저 Uncapped 1x를 선택하고 앱을 다시 여세요. 작은 창에서는 글자나 게임 조작부가 작아질 수 있습니다.
-
-## 3D 부하 측정
-
-Orbit에서 벤치마크 시작을 누른 뒤 창을 가리지 않고 약 30초 동안 유지합니다. 단계별 3초 워밍업 이후 12초씩 측정합니다. 소리를 재생하거나 외부 에셋을 가져오지 않습니다.
-
-| 단계 | 렌더 해상도 | 인스턴스 | 프레임당 제출 삼각형 |
-| --- | ---: | ---: | ---: |
-| 1 | 1280 × 720 | 960 | 215,040 |
-| 2 | 1920 × 1080 | 4,800 | 1,075,200 |
-
-회전하는 소행성을 깊이 테스트, 뒷면 제거, 조명 셰이더와 함께 한 번의 인스턴스 드로 호출로 제출합니다. 실제 픽셀 처리량은 가려진 면과 카메라 밖의 물체에 따라 달라집니다.
-
-- 평균 rAF/s는 측정 간격의 산술 평균을 초당 빈도로 환산합니다.
-- 1% Low는 가장 느린 1% 간격의 평균을 초당 빈도로 환산합니다.
-- P95와 P99는 프레임 간격의 95, 99백분위수입니다. 짧을수록 안정적입니다.
-- 화면에 표시되는 긴 간격 수는 30Hz 간격을 0.05ms 넘게 초과한 횟수입니다. 보고서에서는 비율로 표시합니다.
-
-HUD와 Orbit은 requestAnimationFrame 간격을 측정합니다. 게임 엔진의 내부 FPS, GPU 완료 시간, 실제 디스플레이 출력이나 입력 지연을 직접 측정하지 않습니다.
-
-### WebGPU 호환성 검사
-
-[Orbit의 직접 WebGPU 렌더링 실험](bench/orbit-backend.md)은 개발용 로컬 테스트입니다. 이 빌드에서 WebGL on WebGPU 변환 옵션을 켜면 렌더러가 종료되어 기본 WebGL 경로를 유지합니다. macOS에서 `python bench/check_backend.py --orbit --repeat 6`으로 변환 옵션 없이 두 API의 3D 출력과 작업 시간을 비교할 수 있습니다.
-
-### macOS에서 Chrome과 비교
-
-빌드 후 Google Chrome이 Applications 폴더에 있으면 실행할 수 있습니다.
+After building, install Google Chrome in Applications and run the following.
 
 ```sh
 python bench/test_report.py
@@ -140,15 +106,13 @@ python bench/run.py
 python bench/report.py "$(ls -dt bench/runs/[0-9]* | head -1)"
 ```
 
-실행 순서는 Mono, Chrome, Chrome, Mono, Mono, Chrome입니다. 매번 별도 임시 프로필을 사용하며 두 앱에 동일한 음소거 및 백그라운드 제한 해제 옵션을 부여합니다. 두 앱 모두 임시 루프백 서버에서 같은 Orbit HTML을 읽고 측정 구간이 끝난 후 통계를 계산합니다. 원시 측정 파일은 bench/runs 아래에만 보관하며 Git에서 제외합니다. 비교표는 각각 세 번의 결과에서 지표별 중앙값을 보여줍니다.
+The order is Mono, Chrome, Chrome, Mono, Mono, Chrome. Each run uses a separate temporary profile and both apps receive the same mute and background-throttling-disable options. Both load the same Orbit HTML from a temporary loopback server, and statistics are calculated after measurement ends. Raw measurement files stay under `bench/runs` and are excluded from Git. The comparison table shows the median of three results for each metric and app.
 
-### 고정 뷰포트 픽셀 검사
+### Fixed-viewport pixel check
 
 ```sh
 python -m pip install websocket-client
 python bench/check_render.py
 ```
 
-동일한 960 × 640 표시 영역과 DPR 1을 설정한 뒤, 실제로 밝은 픽셀이 그려졌는지 WebGL에서 읽어 확인합니다. 해상도별 12프레임을 그린 뒤 픽셀 한 개를 동기식으로 읽는 과정을 9번 반복하고 처음 두 번은 버립니다. 이 수치에는 GPU 작업 대기와 픽셀 읽기 비용이 포함됩니다. 화면에 출력된 프레임 간격과 구분해서 해석하세요.
-
-[카트웹 싱글 타임어택 벤치마크](bench/kartweb-2026-12-21.md)
+The check sets the same 960 × 640 viewport and DPR 1, then reads WebGL pixels to verify that bright pixels were actually drawn. At each resolution it draws 12 frames and synchronously reads one pixel, repeating nine times and discarding the first two. The result includes GPU wait and pixel-read costs. Interpret it separately from displayed frame intervals.
