@@ -35,6 +35,14 @@ def sign_app(app, identity):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", identifier):
             raise ValueError(f"Invalid identifier for {path.name}")
         requirement = f'designated => identifier "{identifier}" and certificate leaf = H"{identity}"'
+        # Leave previously signed, unchanged components alone. Importantly,
+        # a signature from a different certificate must not count as a hit.
+        existing = subprocess.run(
+            ["/usr/bin/codesign", "--verify", "--strict",
+             "-R=" + requirement.removeprefix("designated => "), str(path)],
+            capture_output=True)
+        if existing.returncode == 0:
+            return
         subprocess.run(["/usr/bin/codesign", "--force", "--timestamp=none",
                         "--sign", identity, "--identifier", identifier,
                         "-r=" + requirement, str(path)], check=True)
