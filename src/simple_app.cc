@@ -999,7 +999,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
           if(old)return;
           const hud=document.createElement('div');
           hud.id=id;hud.dataset.monoMeter='1';
-          hud.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:8px 12px;background:#151812;color:#e3ffbd;z-index:2147483647;font:600 13px monospace;pointer-events:none';
+          hud.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);white-space:pre-wrap;width:max-content;max-width:calc(100vw - 48px);text-align:center;padding:8px 12px;background:#151812;color:#e3ffbd;z-index:2147483647;font:600 13px monospace;pointer-events:none';
           (document.fullscreenElement||document.documentElement).append(hud);
           function move(){
             if(hud.isConnected)(document.fullscreenElement||document.documentElement).append(hud);
@@ -1049,14 +1049,26 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
             }
             previous=t;
             if(t-start>=1000 && count){
-              let rank=Math.ceil(count*.95), bin=0;
-              while(rank>bins[bin])rank-=bins[bin++];
+              // Walk the histogram once from the slow end. Include only the
+              // required part of the cutoff bin when several intervals tie.
+              const slowCount=Math.ceil(count/100);
+              let rank=count-Math.ceil(count*.95)+1, bin=Math.round(peak*10);
+              let remaining=slowCount, slowSum=0;
+              for(;bin>=0;bin--){
+                if(!bins[bin])continue;
+                const take=Math.min(remaining,bins[bin]);
+                slowSum+=take*bin;
+                remaining-=take;
+                rank-=bins[bin];
+                if(rank<=0)break;
+              }
+              const low=slowSum ? Math.round(10000*slowCount/slowSum) : '–';
               const p95=bin/10;
               const rate=Math.round(count*1000/(t-start));
               const latency=input>=0 && t-inputTime<3000 ?
                 '   '+inputKind+'→rAF '+input.toFixed(1)+' ms (DOM '+dispatch.toFixed(1)+
                 ' + Wait '+(input-dispatch).toFixed(1)+')' : '';
-              hud.textContent=rate+' rAF/s   P95 '+p95.toFixed(1)+' ms   Max '+
+              hud.textContent=rate+' rAF/s   1% Low '+low+'   P95 '+p95.toFixed(1)+' ms   Max '+
                 peak.toFixed(1)+' ms'+latency;
               hud.style.color=peak>33.33?'#ffd297':'#e3ffbd';
               reset(t);

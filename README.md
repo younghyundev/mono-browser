@@ -25,7 +25,7 @@ Enter a game URL in the address bar and press Enter. URLs without a scheme use H
 
 The macOS menu uses the first supported language in your preferences (English or Korean) at launch and defaults to English. **Go** contains address selection (⌘L), opening the entered address, Back (⌘[), Reload (⌘R), **Library**, and adding or removing favorites (⌘D). **View** contains fullscreen (F11), compact and restore, the performance HUD, mute (⇧⌘M), and the start screen. **Game** contains rendering modes, V8 settings, scale controls, Pace settings, memory collection, and Orbit.
 
-On Windows, use **Library**, **Save**, and **Remove** to manage game URLs on this device. **HUD** shows the top document’s rAF rate, P95 and longest interval, and time from the latest key or mouse button press to the next callback, updated every second. **Mute** toggles game audio. **Orbit** opens an offline WebGL 2 benchmark. F11 toggles fullscreen and hides the toolbar. Mac keyboard settings may require Fn + F11.
+On Windows, use **Library**, **Save**, and **Remove** to manage game URLs on this device. **HUD** shows the top document’s rAF rate, 1% Low, P95 and longest interval, and time from the latest key or mouse button press to the next callback, updated every second. **Mute** toggles game audio. **Orbit** opens an offline WebGL 2 benchmark. F11 toggles fullscreen and hides the toolbar. Mac keyboard settings may require Fn + F11.
 
 On macOS, choose **View → Start Screen** and select **Monochrome Rays** (default), **Red Circuit**, or **Blue Chrome**. The start screen changes immediately, or when you open **Go → Library** during a game. The selection persists across restarts and saved favorites appear below the image.
 
@@ -56,6 +56,8 @@ Choose **Game → Low Scale (DPR 0.675)** on macOS or **DPR** on Windows to fix 
 In a normal window choose **View → Compact Window (864 × 486)** on macOS or **Compact** on Windows to set the game area to 864 × 486 without restarting. Use **Restore Window Size** or **Restore** to restore the previous size and position. First exit maximized or fullscreen mode. The size lasts for the current session. Use `--compact` to start small. These dimensions are logical units before display scaling. On Retina, choose Uncapped 1x and restart for the conditions in the [compact window test](bench/kart-compact.md). Text and game controls may become small.
 
 ### HUD and experimental controls
+
+**1% Low** shows how slow the longest gaps were in the last one-second sample. Mono rounds intervals to 0.1 ms and converts the mean of the slowest 1% (rounded up to a whole number of intervals) to callbacks per second. Higher is better. For example, if the slowest two of 200 intervals average 20 ms, the HUD shows 50. One brief stall can shift this short sample considerably.
 
 The HUD shows the time from the latest key press (**Key→rAF**) or mouse button press (**Mouse→rAF**) to the next update callback. **DOM** measures from the event timestamp to the page’s HUD listener and **Wait** measures from that listener to the next callback. Values are milliseconds and independent rounding can make their sum differ by 0.1 ms. Physical keyboard, mouse and monitor latency are excluded. Input values are not saved and events from text fields are excluded. Long frames over 33.33 ms are shown in orange. See the [Sync 1x input latency experiment](bench/key-latency.md).
 

@@ -63,7 +63,7 @@ def check_density(call):
     ready = evaluate("""(() => {
         const hud = document.getElementById('__mono_frame_meter');
         const rect = hud.getBoundingClientRect();
-        if (!['rAF/s', 'Key→rAF', 'DOM', 'Wait'].every(s => hud.textContent.includes(s)) ||
+        if (!['rAF/s', '1% Low', 'Key→rAF', 'DOM', 'Wait'].every(s => hud.textContent.includes(s)) ||
             rect.left < 0 || rect.right > innerWidth ||
             Math.abs(rect.left + rect.width / 2 - document.documentElement.clientWidth / 2) > 1) return false;
         window.addEventListener('click', e => {
