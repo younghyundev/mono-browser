@@ -4,10 +4,12 @@ Optional macOS diagnostic. Install websocket-client into the build venv first.
 The driver uses only its own temporary profiles and loopback DevTools targets.
 """
 import argparse
+import errno
 from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import statistics
 import subprocess
@@ -127,12 +129,29 @@ def check_auto(call):
 
 
 @contextmanager
+def temporary_profile():
+    profile = tempfile.mkdtemp()
+    try:
+        yield profile
+    finally:
+        # A CEF helper can still flush files briefly after the parent exits.
+        for attempt in range(6):
+            try:
+                shutil.rmtree(profile)
+                break
+            except OSError as exc:
+                if exc.errno != errno.ENOTEMPTY or attempt == 5:
+                    raise
+                time.sleep(.05 * (2 ** attempt))
+
+
+@contextmanager
 def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
                   low_dpr=False, auto_dpr=False, switches=(), probe_url=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    with tempfile.TemporaryDirectory() as profile:
+    with temporary_profile() as profile:
         args = [str(exe), "--mute-audio", "--disable-audio-output", "--no-first-run", "--no-default-browser-check",
                 "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
                 "--disable-background-timer-throttling", f"--remote-debugging-port={port}"]

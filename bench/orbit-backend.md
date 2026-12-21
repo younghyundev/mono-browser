@@ -8,7 +8,7 @@
 
 기본 WebGL 2와 WebGPU 직접 호출은 모두 64×64 렌더 타깃의 중앙 픽셀에서 RGBA [64, 128, 255, 255]를 반환했다. 각각 ANGLE Metal Renderer와 apple metal-3로 표시됐다.
 
-변환 옵션을 켜면 Orbit에서 렌더러가 종료됐다. 별도의 루프백 페이지에서도 WebGL 1과 2의 컨텍스트 생성 직전까지 도달한 후 생성 완료 신호가 오지 않았고 macOS에 렌더러 종료 기록이 남았다. WebGL 2의 경우 DevTools에서도 Inspector.targetCrashed를 확인했다. 정확한 원인은 미확정이다. 이 상태로 게임 계정에 접속하거나 일반 앱에 옵션을 추가하지 않았다.
+변환 옵션을 켜면 Orbit에서 렌더러가 종료됐다. 별도의 루프백 페이지에서도 WebGL 1과 2의 컨텍스트 생성 직전까지 도달한 후 생성 완료 신호가 오지 않았고 macOS에 렌더러 종료 기록이 남았다. WebGL 2의 경우 DevTools에서도 Inspector.targetCrashed를 확인했다. 아래에 종료 위치와 빌드 설정 조사 결과를 정리했다. 이 상태로 게임 계정에 접속하거나 일반 앱에 옵션을 추가하지 않았다.
 
 ## 직접 호출 벤치마크
 
@@ -33,3 +33,28 @@ python bench/check_backend.py --orbit --repeat 6
 ```
 
 `python bench/check_backend.py --bridge`는 변환 경로 확인용 별도 진단이다. 이 버전에서는 임시 렌더러 종료와 오류 코드가 예상된다. 픽셀 검사에 성공하더라도 기본 경로로 돌아갔을 수 있으므로 실제 경로가 확인되기 전에는 통과 처리하지 않는다.
+
+## CEF 배포판 비교와 종료 원인
+
+2026년 12월 21일 같은 Mac에서 별도 빌드와 임시 프로필로 검사했다. 두 버전 모두 음소거한 루프백 페이지에서만 실행했다.
+
+| macOS arm64 배포판 | WebGL 2 | WebGPU 직접 호출 | WebGL on WebGPU |
+|---|---|---|---|
+| CEF 156.0.35 | 픽셀 일치 | 픽셀 일치 | 렌더러 종료 |
+| CEF 158.0.7 | 픽셀 일치 | 픽셀 일치 | 렌더러 종료 |
+
+156의 종료 기록 4건과 Release dSYM의 UUID가 모두 `4C4C44E7-5555-3144-A1E9-1168739DBA16`으로 일치했다. `atos`로 확인한 첫 프레임은 `WebGLRenderingContextWebGPUBase::InitializeContext() + 1320`이다. arm64 코드에서 EGL 플랫폼 디스플레이 요청 직후 반환값이 0이면 프레임워크 오프셋 `0xb592ae0`에서 중단 지점 `0xb592f78`로 분기한다. [해당 Chromium 소스의 검사](https://github.com/chromium/chromium/blob/9f3bdf990179fe1c34dbeb23fef51d8b854c6410/third_party/blink/renderer/modules/webgl/webgl_rendering_context_webgpu_base.cc#L4124-L4126)는 `CHECK(display_ != EGL_NO_DISPLAY)`다. 158의 세부 종료 위치는 확인하지 않았다.
+
+[고정 버전 ANGLE의 기본 설정](https://github.com/google/angle/blob/250a40ec4842c7e9cad8b3693bd34e1814aad112/gni/angle.gni#L255-L262)은 공식 빌드에서 WebGPU 백엔드를 끈다. [디스플레이 생성 코드](https://github.com/google/angle/blob/250a40ec4842c7e9cad8b3693bd34e1814aad112/src/libANGLE/Display.cpp#L826-L830)도 이 기능의 컴파일 여부에 의존한다. 156의 dSYM에서 Metal 디스플레이 심볼은 찾았으나 WebGPU 디스플레이 심볼은 찾지 못했다. 백엔드 누락이 유력하다. 실제 배포 빌드의 GN 인자와 명시적으로 활성화한 빌드의 동작은 미확인이다.
+
+## macOS arm64 커스텀 빌드 실험
+
+`bash bench/build_cef_wgpu.sh`는 고정한 CEF 도구 두 개의 체크섬을 검증하고 Release 설정을 미리 본다. 이 단계와 별도로 CEF 8078 소스 및 선택한 Chromium 설정 파일을 사용해 자동화 도구의 dry run에서 arm64 빌드와 배포판 생성 명령까지 확인했다. Chromium 전체 컴파일은 수행하지 않았다. 작업 전 여유 공간은 약 65GiB였다. [CEF macOS 가이드](https://github.com/chromiumembedded/cef/blob/master/docs/master_build_quick_start.md#mac-os-x-setup)는 Debug 기준으로 150GB를 안내한다. Release의 실제 필요 공간은 측정하지 않았다.
+
+빌드 환경과 여유 공간을 갖춘 Mac에서 아래 명령으로 전체 빌드를 시작한다. 경로는 공백이 없고 아직 존재하지 않는 전용 디렉터리로 지정한다.
+
+```sh
+bash bench/build_cef_wgpu.sh --build /Volumes/Build/mono-cef-8078
+```
+
+완료 후 `chromium/src/cef/binary_distrib` 아래의 표준 arm64 배포판을 별도 Mono 체크아웃의 빈 `sdk` 경로에 놓는다. 기존 앱과 SDK는 유지한다. 그 체크아웃에서 `python build.py` 후 `python bench/check_backend.py --bridge`를 실행한다. 픽셀이 맞더라도 변환 경로가 실제로 선택됐다는 별도 증거가 없으면 검사는 실패로 남는다. 이 확인과 안정성 검사를 통과하기 전까지 게임 테스트와 기본 설정 변경은 보류한다.
