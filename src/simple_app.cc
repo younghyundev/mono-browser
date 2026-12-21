@@ -6,6 +6,7 @@
 #include "include/cef_parser.h"
 #include "include/cef_command_line.h"
 #include "tests/cefsimple/orbit.h"
+#include "tests/cefsimple/heroes.h"
 #include "tests/cefsimple/adaptive_density.h"
 #include "tests/cefsimple/kart_pacing.h"
 #include "include/cef_devtools_message_observer.h"
@@ -159,29 +160,42 @@ std::set<std::string> Favorites() {
   return result;
 }
 
+constexpr char kHomePrefix[] = "data:text/html;charset=utf-8;mono=home;base64,";
+
+std::filesystem::path HeroPath() {
+  auto folder = DataDirectory();
+  return folder.empty() ? folder : folder / "hero.txt";
+}
+
+int SavedHero() {
+  std::ifstream file(HeroPath());
+  std::string name;
+  std::getline(file, name);
+  if (name == "apex") return HeroApex;
+  if (name == "orbit") return HeroOrbit;
+  return HeroVelocity;
+}
+
 std::string Home() {
-  std::string html = R"HTML(<!doctype html><meta charset=utf-8>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
+  const int hero = SavedHero();
+  auto chunks = hero == HeroApex ? kHeroApex : hero == HeroOrbit ? kHeroOrbit : kHeroVelocity;
+  std::string html = R"HTML(<!doctype html><html lang="ko"><meta charset=utf-8>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';img-src data:">
   <title>Mono Browser</title><style>
-  *{box-sizing:border-box}
-  body{background:#f7f6f2;color:#232720;font:16px system-ui;margin:9vh auto;width:min(84%,880px)}
-  header,aside{display:flex;justify-content:space-between;align-items:center}
-  header{font:600 13px ui-monospace,monospace;letter-spacing:2px;border-bottom:2px solid;padding-bottom:20px}
-  header span{letter-spacing:0;color:#62695b;font-weight:400}
-  h1{font:600 clamp(32px,5vw,54px) system-ui;letter-spacing:-2px;margin:50px 0 24px}
-  a{display:block;color:inherit;text-decoration:none;border-top:1px solid #ccc;padding:18px 8px;overflow-wrap:anywhere}
-  a:hover,a:focus-visible{background:#dee8d4}p{color:#54594e;line-height:1.8}
-  aside{border-top:1px solid #c3c7be;margin-top:60px;gap:24px;flex-wrap:wrap;padding-top:22px}
-  aside p{font-size:14px;margin:5px 0}b{font-weight:600}
-  kbd{font:13px ui-monospace,monospace;border:1px solid #c3c7be;border-radius:4px;padding:2px 5px}
-  </style><header>MONO BROWSER<span>01 / LIBRARY</span></header><h1>즐겨찾기</h1>)HTML";
-  auto saved = Favorites();
-  if (saved.empty())
-#if defined(OS_MAC)
-    html += "<p>주소창에 게임 주소를 입력하고 Enter를 누르세요.<br>⌘D로 즐겨찾기에 추가할 수 있습니다.</p>";
-#else
-    html += "<p>위 주소창에 게임 주소를 입력하고 Enter를 누르세요.<br>Save를 누르면 이곳에 게임이 추가됩니다.</p>";
-#endif
+  body{margin:0;background:#000;font:500 14px system-ui;color-scheme:dark}
+  img{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+  @media(max-aspect-ratio:1/2),(min-aspect-ratio:3/1){img{object-fit:contain}}
+  nav{position:fixed;bottom:5vh;left:5vw;right:5vw;max-height:24vh;overflow:auto;
+      display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:6px}
+  a{color:white;background:#101115e6;border:1px solid #ffffff40;border-radius:24px;
+    text-decoration:none;max-width:min(28ch,75vw);padding:10px 18px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  a:hover,a:focus-visible{background:#fff;color:#111}
+  </style><img alt="Mono Browser" src="data:image/jpeg;base64,)HTML";
+  for (; *chunks; ++chunks) html += *chunks;
+  html += R"HTML(">)HTML";
+  const auto saved = Favorites();
+  if (!saved.empty()) html += R"HTML(<nav aria-label="즐겨찾기">)HTML";
   for (const auto& url : saved) {
     std::string safe;
     for (char c : url) {
@@ -191,27 +205,10 @@ std::string Home() {
       else if (c == '>') safe += "&gt;";
       else safe += c;
     }
-    html += "<a href=\"" + safe + "\">" + safe + "</a>";
+    html += "<a href=\"" + safe + "\" title=\"" + safe + "\">" + safe + "</a>";
   }
-#if defined(OS_MAC)
-  html += R"HTML(<aside>
-    <div><b>3D 벤치마크</b><p>게임 → Orbit 벤치마크에서 성능을 측정하세요.</p></div>
-    <div><b>게임 화면</b><p>보기 → 성능 표시 (HUD) · <kbd>F11</kbd> 전체 화면</p></div>
-    </aside><p>게임 → 렌더링 모드에서 설정을 변경하고 앱을 종료한 뒤 다시 여세요.
-    프레임 제한을 해제하면 전력 소모와 발열이 늘어날 수 있습니다.</p>)HTML";
-#else
-  html += R"HTML(<aside>
-    <div><b>3D 벤치마크</b><p>상단 <kbd>Orbit</kbd>에서 30초 동안 성능을 측정해 보세요.</p></div>
-    <div><b>게임 화면</b><p><kbd>F11</kbd> 전체 화면 전환 · <kbd>HUD</kbd> 프레임 간격</p></div>
-    </aside><p><kbd>Sync</kbd>는 화면 주사율에 맞춰 동작합니다. 상단 모드 버튼을 눌러
-    <kbd>Uncapped</kbd>를 선택하고 앱을 종료한 뒤 다시 열면 프레임 제한 해제를 시도합니다.
-    전력 소모와 발열이 늘어날 수 있습니다. 레이싱 게임에서 부스터 사용 중 끊김이 생기면 Sync를 권장합니다.</p>)HTML";
-#endif
-#if defined(OS_MAC)
-  html += R"HTML(<p>Retina에서 프레임 제한을 풀고 렌더링 부담을 줄이려면 <kbd>Uncapped 1x</kbd>를 선택하세요.
-    <kbd>Sync 1x</kbd>는 동기화를 유지합니다. 두 모드는 화면 배율을 1배로 고정해 글자와 게임 화면의 선명도가 낮아질 수 있습니다.</p>)HTML";
-#endif
-  return "data:text/html;charset=utf-8;base64," +
+  if (!saved.empty()) html += "</nav>";
+  return kHomePrefix +
          CefBase64Encode(html.data(), html.size()).ToString();
 }
 
@@ -506,7 +503,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
 #else
     window->AddChildView(bar);
 #endif
-    auto start = Home();
+    std::string start;
     auto flags = CefCommandLine::GetGlobalCommandLine();
     if (flags->HasSwitch("url")) {
       auto url = WebURL(flags->GetSwitchValue("url").ToString());
@@ -515,6 +512,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     if (flags->HasSwitch("orbit")) start = kOrbit;
     if (std::getenv("MONO_TEST_PROFILE") && flags->HasSwitch("mono-benchmark"))
       start = std::string(kOrbit) + "#auto";
+    if (start.empty()) start = Home();
     client_ = new GameClient(density_);
     view_ = CefBrowserView::CreateBrowserView(client_, start,
                   CefBrowserSettings(), nullptr, nullptr, new GameView());
@@ -619,6 +617,11 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       return state;
     }
     switch (command) {
+      case HeroVelocity:
+      case HeroApex:
+      case HeroOrbit:
+        state.checked = SavedHero() == command;
+        break;
       case Address:
       case Open:
         state.enabled = !window->IsFullscreen();
@@ -692,6 +695,16 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     auto window = view_->GetWindow();
     switch (command) {
 #if defined(OS_MAC)
+      case HeroVelocity:
+      case HeroApex:
+      case HeroOrbit: {
+        std::ofstream file(HeroPath());
+        file << (command == HeroApex ? "apex" : command == HeroOrbit ? "orbit" : "velocity") << '\n';
+        file.close();
+        if (!file) std::fputs("Mono: failed to save start image\n", stderr);
+        else if (frame->GetURL().ToString().starts_with(kHomePrefix)) frame->LoadURL(Home());
+        break;
+      }
       case LargeHeap: {
         const bool enable = !LargeHeapSelected();
         std::ofstream file(HeapPath());

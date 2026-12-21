@@ -87,6 +87,15 @@ else:
 import base64
 scene = base64.b64encode(Path("bench/orbit.html").read_bytes()).decode("ascii")
 (sample / "orbit.h").write_text('constexpr char kOrbit[] = "data:text/html;charset=utf-8;base64,' + scene + '";\n')
+# Split data into short literals to stay within MSVC's string literal limit.
+with (sample / "heroes.h").open("w", encoding="ascii") as header:
+    for name in ("velocity", "apex", "orbit"):
+        data = base64.b64encode(Path(f"assets/{name}.jpg").read_bytes()).decode("ascii")
+        header.write(f"constexpr const char* kHero{name.title()}[] = {{\n")
+        for i in range(0, len(data), 12000):
+            header.write(f'    "{data[i:i+12000]}",\n')
+        header.write("    nullptr};\n")
+
 for source in Path("src").iterdir():
     if source.suffix in [".cc", ".h"]:
         shutil.copyfile(source, sample / source.name)
@@ -101,6 +110,9 @@ subprocess.run(["cmake", "--build", build, "--config", "Release",
 if mac:
     from sign_macos import IDENTITY, sign_app
 
+    app = ROOT / build / "tests/cefsimple/Release/Mono Browser.app"
+    shutil.copyfile("assets/Speed.icns", app / "Contents/Resources/cefsimple.icns")
     if IDENTITY.exists():
-        sign_app(ROOT / build / "tests/cefsimple/Release/Mono Browser.app",
-                 IDENTITY.read_text(encoding="ascii"))
+        sign_app(app, IDENTITY.read_text(encoding="ascii"))
+    else:
+        subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)

@@ -1,5 +1,6 @@
 """macOS menu integration check. Requires Accessibility access and a built app."""
 import argparse
+import base64
 from pathlib import Path
 import subprocess
 import time
@@ -76,9 +77,28 @@ def check(exe, skip_focus=False):
         expect("[innerWidth, innerHeight]", [864, 486])
         click("이동", "라이브러리")
         expect("document.title", "Mono Browser")
+        def choose_hero(label):
+            applescript(pid, f'click menu item "{label}" of menu 1 of menu item "시작 화면" '
+                             'of menu 1 of menu bar item "보기" of bar')
+
+        def check_hero(name):
+            image = Path(__file__).resolve().parents[1] / "assets" / (name + ".jpg")
+            length = len("data:image/jpeg;base64,") + len(base64.b64encode(image.read_bytes()))
+            expect(f"document.images[0]?.naturalWidth > 0 && document.images[0].src.length === {length}")
+            expect("document.body.innerText.trim()", "")
+
+        check_hero("velocity")
+        choose_hero("붉은 서킷")
+        check_hero("apex")
+        choose_hero("푸른 크롬")
+        check_hero("orbit")
         click("게임", "Orbit 벤치마크")
         expect("document.title.startsWith('Orbit')")
-        print("Verified menu groups, HUD, DPR, compact view and navigation.")
+        choose_hero("흑백 광선")
+        expect("document.title.startsWith('Orbit')")
+        click("이동", "라이브러리")
+        check_hero("velocity")
+        print("Verified menu groups, HUD, DPR, compact view, navigation and all start images.")
 
 
 if __name__ == "__main__":

@@ -55,6 +55,11 @@
   view.itemArray.lastObject.keyEquivalentModifierMask =
       NSEventModifierFlagCommand | NSEventModifierFlagShift;
 
+  NSMenu* hero = menu(view, @"시작 화면");
+  add(hero, @"흑백 광선", mono::HeroVelocity, @"");
+  add(hero, @"붉은 서킷", mono::HeroApex, @"");
+  add(hero, @"푸른 크롬", mono::HeroOrbit, @"");
+
   NSMenu* game = menu(bar, @"게임");
   NSMenu* render = menu(game, @"렌더링 모드 (재시작 후 적용)");
   add(render, @"Sync", mono::ChooseSync, @"");
