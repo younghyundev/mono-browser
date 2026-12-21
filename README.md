@@ -6,6 +6,10 @@
 
 Mono Browser is a single-window browser for web games on macOS and Windows. Save your favorite games, play in full screen, and check how smoothly the page updates. This experimental project uses Chromium Embedded Framework (CEF).
 
+[Download the latest release](https://github.com/younghyundev/mono-browser/releases/latest) for Apple Silicon Macs or Windows x64. Extract the entire ZIP. The macOS build is ad hoc signed and unnotarized. The Windows build is unsigned. Each release includes SHA-256 checksums.
+
+[CPU use by compositor thread](bench/compositor-cpu.md) compares three pacing targets in a single-player session.
+
 ## Mono vs. Chrome
 
 ### Single-player game

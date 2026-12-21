@@ -6,6 +6,10 @@
 
 Mono Browser는 macOS와 Windows에서 웹게임을 즐길 수 있는 단일 창 브라우저입니다. 자주 하는 게임을 즐겨찾기에 저장하고 전체 화면으로 플레이하면서 화면 갱신이 얼마나 일정한지 확인할 수 있습니다. Chromium Embedded Framework(CEF) 기반의 실험 프로젝트입니다.
 
+[최신 릴리즈](https://github.com/younghyundev/mono-browser/releases/latest)에서 Apple Silicon Mac 또는 Windows x64용 ZIP을 받아 전체 압축을 풀어 주세요. macOS 빌드는 임시 서명만 적용했고 Apple 공증을 받지 않았습니다. Windows 빌드는 서명하지 않았습니다. 릴리즈마다 SHA-256 체크섬을 제공합니다.
+
+[합성 스레드별 CPU 측정](bench/compositor-cpu.md)에서 싱글 플레이 중 세 가지 프레임 목표를 비교했습니다.
+
 ## Chrome과 성능 비교
 
 ### 싱글 플레이 실측
