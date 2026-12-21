@@ -67,6 +67,7 @@
   add(render, @"Uncapped 1x", mono::ChooseUncapped1x, @"");
   add(render, @"Sync 1x", mono::ChooseSync1x, @"");
   add(game, @"V8 64 MiB (실험)", mono::LargeHeap, @"");
+  add(game, @"중간 배율 (DPR 0.85)", mono::MediumDensity, @"");
   add(game, @"저배율 (DPR 0.675)", mono::Density, @"");
   add(game, @"자동 배율", mono::AutoDensity, @"");
   [game addItem:[NSMenuItem separatorItem]];

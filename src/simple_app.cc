@@ -214,9 +214,13 @@ std::string Home() {
 
 class DensityController : public CefDevToolsMessageObserver {
  public:
-  enum Mode { Native, Fixed, Automatic };
+  enum Mode { Native, Fixed, Medium, Automatic };
   Mode mode() const { return mode_; }
-  double ratio() const { return policy_.ratio(); }
+  double ratio() const {
+    if (mode_ == Fixed) return 0.675;
+    if (mode_ == Medium) return 0.85;
+    return policy_.ratio();
+  }
 
   void Set(CefRefPtr<CefBrowser> browser, Mode mode) {
     pending_ = 0;
@@ -277,7 +281,7 @@ class DensityController : public CefDevToolsMessageObserver {
       // Zero dimensions leave layout and input coordinates tied to the native view.
       params->SetInt("width", 0);
       params->SetInt("height", 0);
-      params->SetDouble("deviceScaleFactor", mode_ == Fixed ? 0.675 : policy_.ratio());
+      params->SetDouble("deviceScaleFactor", ratio());
       params->SetBool("mobile", false);
     }
     const char* method = mode_ == Native ? "Emulation.clearDeviceMetricsOverride"
@@ -652,6 +656,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         break;
       case Audio: state.checked = browser->GetHost()->IsAudioMuted(); break;
       case Meter: state.checked = client_->hud; break;
+      case MediumDensity: state.checked = density_->mode() == DensityController::Medium; break;
       case Density: state.checked = density_->mode() == DensityController::Fixed; break;
       case AutoDensity:
         state.checked = density_->mode() == DensityController::Automatic;
@@ -728,6 +733,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         break;
       case Focus: OnAccelerator(window, Focus); break;
       case Compact: ToggleCompact(window); break;
+      case MediumDensity: ToggleDensity(DensityController::Medium); break;
       case Density: ToggleDensity(DensityController::Fixed); break;
       case AutoDensity: ToggleDensity(DensityController::Automatic); break;
       case ChooseSync:
