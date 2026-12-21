@@ -2,14 +2,14 @@
 
 // Per-document experiment. Keep Chromium's scheduling for background tabs,
 // preserve callback timestamps and never issue catch-up bursts after a stall.
-constexpr char kToggleKartPacing[] = R"PACE((() => {
+constexpr char kToggleKartPacing[] = R"PACE((target => {
   if (location.origin !== 'https://kartweb.app') return;
   const key = Symbol.for('mono.kart.pacing');
   if (!window[key]) {
     const raf = window.requestAnimationFrame;
     const cancel = window.cancelAnimationFrame;
     const pending = new Map();
-    const period = 1000 / 240;
+    let period = 0;
     let last = -Infinity, enabled = false, queued = false, deadline = 0, serial = 0xffffffff;
 
     let skipped = false, stalls = 0, delayed = false, timer = null;
@@ -84,8 +84,10 @@ constexpr char kToggleKartPacing[] = R"PACE((() => {
       if (!pending.delete(id >>> 0)) cancel.call(window, id);
     }
 
-    window[key] = () => {
-      enabled = !enabled;
+    window[key] = hz => {
+      const wasEnabled = enabled;
+      enabled = !enabled || period !== 1000 / hz;
+      period = 1000 / hz;
       deadline = 0;
       last = -Infinity;
       skipped = delayed = false;
@@ -95,19 +97,19 @@ constexpr char kToggleKartPacing[] = R"PACE((() => {
         wake();
       }
       for (const type of ['keydown', 'keyup']) {
-        if (enabled) window.addEventListener(type, prioritize, true);
-        else window.removeEventListener(type, prioritize, true);
+        if (!wasEnabled) window.addEventListener(type, prioritize, true);
+        else if (!enabled) window.removeEventListener(type, prioritize, true);
       }
       window.requestAnimationFrame = enabled ? request : raf;
       window.cancelAnimationFrame = enabled || pending.size ? remove : cancel;
       return enabled;
     };
   }
-  const active = window[key]();
+  const active = window[key](target);
   const notice = document.createElement('div');
-  notice.textContent = active ? 'Mono · Pace 240' : 'Mono · Uncapped';
+  notice.textContent = active ? 'Mono · Pace ' + target : 'Mono · Uncapped';
   notice.style.cssText = 'position:fixed;top:12px;left:12px;padding:8px 12px;' +
     'z-index:2147483647;background:#152026;color:white;pointer-events:none;font:14px system-ui';
   (document.fullscreenElement || document.documentElement).appendChild(notice);
   setTimeout(() => notice.remove(), 1500);
-})())PACE";
+}))PACE";

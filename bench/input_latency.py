@@ -68,8 +68,11 @@ def measure(config, count=120, seed=42, *, pacing=None):
         if pacing is not None:
             # Exercise the exact scheduler in the local Orbit document only.
             script = pacing.read_text().split('R"PACE(')[1].split(')PACE"')[0]
-            js(script.replace("location.origin !== 'https://kartweb.app'",
-                              "location.protocol !== 'data:'"))
+            script = script.replace("location.origin !== 'https://kartweb.app'",
+                                    "location.protocol !== 'data:'")
+            # Older headers invoke the scheduler immediately.
+            js("((toggle) => { if (typeof toggle === 'function') toggle(240) })(" +
+               script + ")")
             if not js("requestAnimationFrame.name === 'request'"):
                 raise RuntimeError("Orbit pacing was not installed")
         js(SCENE)

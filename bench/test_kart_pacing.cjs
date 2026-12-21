@@ -26,7 +26,7 @@ const context = vm.createContext({
   document: {createElement: () => ({style:{}}), documentElement:{appendChild(){}}},
   setTimeout() {}, performance: {now: () => clock}, reportError:e => errors.push(e)
 });
-function toggle() {vm.runInContext(script, context);}
+function toggle(hz = 240) {vm.runInContext(script, context)(hz);}
 function tick(t) {
   clock = t;
   const fns = [...queue.values()];
@@ -142,3 +142,26 @@ tick(262);
 assert.equal(calls.at(-1), 262);
 assert.equal(queue.size, 0);
 assert.equal(window.cancelAnimationFrame, native.cancelAnimationFrame);
+
+// The two shortcuts share one queue. Switching targets preserves pending work
+// and pressing the active shortcut again restores native callbacks.
+toggle(120);
+request(sample);
+tick(300);
+request(sample);
+tick(304.2);
+assert.equal(calls.at(-1), 300);
+tick(308.4);
+assert.equal(calls.at(-1), 308.4);
+request(sample);
+toggle(240);
+assert.equal(listeners.size, 2);
+tick(309);
+request(sample);
+tick(313.2);
+assert.deepEqual(calls.slice(-2), [309, 313.2]);
+toggle(120);
+assert.equal(listeners.size, 2);
+toggle(120);
+assert.equal(listeners.size, 0);
+assert.equal(window.requestAnimationFrame, native.requestAnimationFrame);
