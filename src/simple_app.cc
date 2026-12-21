@@ -2,6 +2,7 @@
 // See CEF-LICENSE.txt.
 #include "tests/cefsimple/simple_app.h"
 #include "tests/cefsimple/simple_handler.h"
+#include "tests/cefsimple/mono_commands.h"
 #include "include/cef_parser.h"
 #include "include/cef_command_line.h"
 #include "tests/cefsimple/orbit.h"
@@ -21,9 +22,13 @@
 #include <set>
 
 namespace {
-enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter, Benchmark, Audio, Focus, Mode, Compact, Density, AutoDensity, Toolbar };
+using namespace mono;
+class Shell;
+Shell* current_shell = nullptr;  // UI thread only, cleared before the window is released.
 constexpr auto kPaper = 0xfff7f6f2;
+#if !defined(OS_MAC)
 constexpr auto kInk = 0xff242620;
+#endif
 
 std::string WebURL(std::string text) {
   if (text.empty() || text.find_first_of("\r\n\t") != std::string::npos)
@@ -82,6 +87,21 @@ std::filesystem::path ModePath() {
   auto folder = DataDirectory();
   return folder.empty() ? folder : folder / "render-mode.txt";
 }
+
+#if defined(OS_MAC)
+constexpr char kLargeHeapFlag[] = "--max-semi-space-size=64";
+
+std::filesystem::path HeapPath() {
+  auto folder = DataDirectory();
+  return folder.empty() ? folder : folder / "v8-semi-space.txt";
+}
+
+bool LargeHeapSelected() {
+  std::ifstream file(HeapPath());
+  std::string value;
+  return std::getline(file, value) && value == "64";
+}
+#endif
 
 enum class RenderMode { Sync, Uncapped, Uncapped1x, Sync1x };
 
@@ -148,7 +168,11 @@ std::string Home() {
   </style><header>MONO BROWSER<span>01 / LIBRARY</span></header><h1>즐겨찾기</h1>)HTML";
   auto saved = Favorites();
   if (saved.empty())
+#if defined(OS_MAC)
+    html += "<p>주소창에 게임 주소를 입력하고 Enter를 누르세요.<br>⌘D로 즐겨찾기에 추가할 수 있습니다.</p>";
+#else
     html += "<p>위 주소창에 게임 주소를 입력하고 Enter를 누르세요.<br>Save를 누르면 이곳에 게임이 추가됩니다.</p>";
+#endif
   for (const auto& url : saved) {
     std::string safe;
     for (char c : url) {
@@ -160,12 +184,20 @@ std::string Home() {
     }
     html += "<a href=\"" + safe + "\">" + safe + "</a>";
   }
+#if defined(OS_MAC)
+  html += R"HTML(<aside>
+    <div><b>3D 벤치마크</b><p>게임 → Orbit 벤치마크에서 성능을 측정하세요.</p></div>
+    <div><b>게임 화면</b><p>보기 → 성능 표시 (HUD) · <kbd>F11</kbd> 전체 화면</p></div>
+    </aside><p>게임 → 렌더링 모드에서 설정을 변경하고 앱을 종료한 뒤 다시 여세요.
+    프레임 제한을 해제하면 전력 소모와 발열이 늘어날 수 있습니다.</p>)HTML";
+#else
   html += R"HTML(<aside>
     <div><b>3D 벤치마크</b><p>상단 <kbd>Orbit</kbd>에서 30초 동안 성능을 측정해 보세요.</p></div>
     <div><b>게임 화면</b><p><kbd>F11</kbd> 전체 화면 전환 · <kbd>HUD</kbd> 프레임 간격</p></div>
     </aside><p><kbd>Sync</kbd>는 화면 주사율에 맞춰 동작합니다. 상단 모드 버튼을 눌러
     <kbd>Uncapped</kbd>를 선택하고 앱을 종료한 뒤 다시 열면 프레임 제한 해제를 시도합니다.
     전력 소모와 발열이 늘어날 수 있습니다. 카트웹에서 부스터 사용 중 끊김이 생기면 Sync를 권장합니다.</p>)HTML";
+#endif
 #if defined(OS_MAC)
   html += R"HTML(<p>Retina에서 프레임 제한을 풀고 렌더링 부담을 줄이려면 <kbd>Uncapped 1x</kbd>를 선택하세요.
     <kbd>Sync 1x</kbd>는 동기화를 유지합니다. 두 모드는 화면 배율을 1배로 고정해 글자와 게임 화면의 선명도가 낮아질 수 있습니다.</p>)HTML";
@@ -178,6 +210,7 @@ class DensityController : public CefDevToolsMessageObserver {
  public:
   enum Mode { Native, Fixed, Automatic };
   Mode mode() const { return mode_; }
+  double ratio() const { return policy_.ratio(); }
 
   void Set(CefRefPtr<CefBrowser> browser, Mode mode) {
     pending_ = 0;
@@ -249,7 +282,7 @@ class DensityController : public CefDevToolsMessageObserver {
     }
     auto view = CefBrowserView::GetForBrowser(browser);
     auto window = view ? view->GetWindow() : nullptr;
-    if (!window) return;
+    if (!window || !window->GetViewForID(Density)) return;
     auto fixed = window->GetViewForID(Density)->AsButton()->AsLabelButton();
     auto automatic = window->GetViewForID(AutoDensity)->AsButton()->AsLabelButton();
     fixed->SetText(!sent ? "Error" : mode_ == Fixed ? "0.675x" : "DPR");
@@ -268,6 +301,14 @@ class DensityController : public CefDevToolsMessageObserver {
 
 class KartKeys : public CefKeyboardHandler {
  public:
+  int pace = 0;
+
+  void Toggle(CefRefPtr<CefFrame> frame, int hz) {
+    pace = pace == hz ? 0 : hz;
+    frame->ExecuteJavaScript(std::string(kToggleKartPacing) +
+                             (hz == 120 ? "(120)" : "(240)"), {}, 0);
+  }
+
   bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
                      CefEventHandle, bool*) override {
     constexpr int modifiers = EVENTFLAG_SHIFT_DOWN | EVENTFLAG_CONTROL_DOWN |
@@ -281,8 +322,7 @@ class KartKeys : public CefKeyboardHandler {
     if (!frame || !frame->GetURL().ToString().starts_with("https://kartweb.app/"))
       return false;
     if (event.type == KEYEVENT_RAWKEYDOWN && !(event.modifiers & EVENTFLAG_IS_REPEAT))
-      frame->ExecuteJavaScript(std::string(kToggleKartPacing) +
-                                   (pace120 ? "(120)" : "(240)"), {}, 0);
+      Toggle(frame, pace120 ? 120 : 240);
     return true;
   }
  private:
@@ -295,10 +335,16 @@ class GameClient : public SimpleHandler {
       : SimpleHandler(true), density_(density) {
     if (ActiveMode() == RenderMode::Uncapped1x) kart_keys_ = new KartKeys();
   }
+  bool hud = false;
+  KartKeys* keys() const { return kart_keys_.get(); }
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return kart_keys_; }
   void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                    TransitionType) override {
-    if (frame->IsMain()) density_->Pause();
+    if (frame->IsMain()) {
+      density_->Pause();
+      hud = false;
+      if (kart_keys_) kart_keys_->pace = 0;
+    }
   }
   void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int) override {
     if (frame->IsMain() && density_->mode() == DensityController::Automatic)
@@ -330,7 +376,9 @@ class GameClient : public SimpleHandler {
     auto text = url.ToString();
     if (text.starts_with("data:")) text.clear();
     address->AsTextfield()->SetText(text);
-    auto save = window->GetViewForID(Save)->AsButton()->AsLabelButton();
+    auto save_view = window->GetViewForID(Save);
+    if (!save_view) return;
+    auto save = save_view->AsButton()->AsLabelButton();
     save->SetEnabled(!WebURL(text).empty());
     save->SetText(Favorites().count(text) ? "Remove" : "Save");
   }
@@ -369,6 +417,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     layout.between_child_spacing = 4;
     auto row = bar->SetToBoxLayout(layout);
     bar->SetBackgroundColor(kPaper);
+#if !defined(OS_MAC)
     auto add = [&](int id, const char* title) {
       auto b = CefLabelButton::CreateLabelButton(this, title);
       b->SetID(id);
@@ -381,22 +430,19 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     add(Library, "Library");
     add(Back, "Back");
     add(Reload, "Reload");
+#endif
     address_ = CefTextfield::CreateTextfield(this);
     address_->SetID(Address);
     address_->SetPlaceholderText("https://");
 
     bar->AddChildView(address_);
     row->SetFlexForView(address_, 1);
+#if !defined(OS_MAC)
     add(Open, "Play");
     add(Save, "Save");
     add(Mode, ModeLabel(ActiveMode()));
     bar->GetViewForID(Mode)->AsButton()->SetTooltipText(
-#if defined(OS_MAC)
-        "Sync → Uncapped → Uncapped 1x → Sync 1x · 1x는 화면 배율을 낮춰 선명도가 줄 수 있습니다. 재시작 후 적용됩니다."
-        " 카트웹 Uncapped 1x에서 Shift+F7은 Pace 120, Shift+F8은 Pace 240입니다.");
-#else
         "화면 동기화 / 제한 해제 전환 · 앱을 완전히 종료하고 다시 열면 적용됩니다.");
-#endif
     add(Density, "DPR");
     bar->GetViewForID(Density)->AsButton()->SetTooltipText(
         "창 크기를 유지하고 페이지 픽셀 배율을 0.675로 설정합니다. 다시 누르면 원래 배율로 돌아갑니다.");
@@ -410,6 +456,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     add(Benchmark, "Orbit");
     add(Audio, "Mute");
     add(Focus, "F11");
+#endif
     window->AddChildView(bar);
     auto start = Home();
     auto flags = CefCommandLine::GetGlobalCommandLine();
@@ -420,13 +467,15 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     if (flags->HasSwitch("orbit")) start = kOrbit;
     if (std::getenv("MONO_TEST_PROFILE") && flags->HasSwitch("mono-benchmark"))
       start = std::string(kOrbit) + "#auto";
-    view_ = CefBrowserView::CreateBrowserView(new GameClient(density_), start,
+    client_ = new GameClient(density_);
+    view_ = CefBrowserView::CreateBrowserView(client_, start,
                   CefBrowserSettings(), nullptr, nullptr, new GameView());
     window->AddChildView(view_);
     column->SetFlexForView(view_, 1);
     view_->SetPreferAccelerators(true);
     window->SetAccelerator(Focus, 0x7A, false, false, false, true);
     window->SetTitle("Mono Browser");
+    current_shell = this;
     window->Show();
     if (flags->HasSwitch("compact")) ToggleCompact(window);
     if (flags->HasSwitch("auto-dpr")) ToggleDensity(DensityController::Automatic);
@@ -460,11 +509,11 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
 
   void ToggleCompact(CefRefPtr<CefWindow> window) {
     if (window->IsFullscreen() || window->IsMaximized()) return;
-    auto button = window->GetViewForID(Compact)->AsButton()->AsLabelButton();
+    auto button = window->GetViewForID(Compact);
     if (restore_bounds_.width > 0) {
       window->SetBounds(restore_bounds_);
       restore_bounds_ = CefRect();
-      button->SetText("Compact");
+      if (button) button->AsButton()->AsLabelButton()->SetText("Compact");
     } else {
       // Compute the frame and toolbar overhead in DIPs on this platform.
       window->Layout();
@@ -477,7 +526,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       target.x += (restore_bounds_.width - target.width) / 2;
       target.y += (restore_bounds_.height - target.height) / 2;
       window->SetBounds(target);
-      button->SetText("Restore");
+      if (button) button->AsButton()->AsLabelButton()->SetText("Restore");
     }
     window->Layout();
     view_->RequestFocus();
@@ -502,14 +551,124 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     return true;
   }
 
+  static RenderMode ChosenMode(int command) {
+    switch (command) {
+      case ChooseUncapped: return RenderMode::Uncapped;
+      case ChooseUncapped1x: return RenderMode::Uncapped1x;
+      case ChooseSync1x: return RenderMode::Sync1x;
+      default: return RenderMode::Sync;
+    }
+  }
+
+  MenuState State(int command) {
+    MenuState state;
+    auto browser = view_ ? view_->GetBrowser() : nullptr;
+    auto window = view_ ? view_->GetWindow() : nullptr;
+    if (!client_ || !browser || !window || !browser->GetMainFrame()) {
+      state.enabled = false;
+      return state;
+    }
+    switch (command) {
+      case Address:
+      case Open:
+        state.enabled = !window->IsFullscreen();
+        break;
+#if defined(OS_MAC)
+      case LargeHeap: {
+        const auto flags = CefCommandLine::GetGlobalCommandLine();
+        const bool active = flags->GetSwitchValue("js-flags").ToString() == kLargeHeapFlag;
+        state.checked = LargeHeapSelected();
+        state.title = "V8 64 MiB (실험)";
+        if (active != state.checked)
+          state.title += state.checked ? " · 재시작 후 켜짐" : " · 이번 실행만 켜짐";
+        break;
+      }
+#endif
+      case Back: state.enabled = browser->CanGoBack(); break;
+      case Save: {
+        auto url = WebURL(browser->GetMainFrame()->GetURL().ToString());
+        state.enabled = !url.empty();
+        state.title = state.enabled && Favorites().count(url)
+                          ? "즐겨찾기에서 삭제" : "즐겨찾기에 추가";
+        break;
+      }
+      case Focus: state.checked = window->IsFullscreen(); break;
+      case Compact:
+        state.enabled = !window->IsFullscreen() && !window->IsMaximized();
+        state.title = restore_bounds_.width > 0 ? "창 크기 복원" : "작은 창 (864 × 486)";
+        break;
+      case Audio: state.checked = browser->GetHost()->IsAudioMuted(); break;
+      case Meter: state.checked = client_->hud; break;
+      case Density: state.checked = density_->mode() == DensityController::Fixed; break;
+      case AutoDensity:
+        state.checked = density_->mode() == DensityController::Automatic;
+        state.title = "자동 배율";
+        if (state.checked)
+          state.title += density_->ratio() == 1 ? " (1x)" :
+                         density_->ratio() == 0.85 ? " (0.85x)" : " (0.675x)";
+        break;
+      case ChooseSync:
+      case ChooseUncapped:
+      case ChooseUncapped1x:
+      case ChooseSync1x: {
+        const auto mode = ChosenMode(command);
+        state.checked = SavedMode() == mode;
+        state.title = ModeLabel(mode);
+        if (mode == ActiveMode() && !state.checked) state.title += " (현재)";
+        if (mode != ActiveMode() && state.checked) state.title += " (재시작 필요)";
+        break;
+      }
+      case Pace120:
+      case Pace240: {
+        auto keys = client_->keys();
+        state.enabled = keys && browser->GetMainFrame()->GetURL().ToString().starts_with("https://kartweb.app/");
+        state.checked = state.enabled && keys->pace == (command == Pace120 ? 120 : 240);
+        break;
+      }
+    }
+    return state;
+  }
+
   void OnButtonPressed(CefRefPtr<CefButton> button) override {
+    Execute(button->GetID(), button);
+  }
+
+  void Execute(int command, CefRefPtr<CefButton> button = nullptr) {
+    if (!view_ || !view_->GetBrowser() || !view_->GetWindow()) return;
     auto browser = view_->GetBrowser();
     auto frame = browser->GetMainFrame();
-    switch (button->GetID()) {
-      case Focus: OnAccelerator(button->GetWindow(), Focus); break;
-      case Compact: ToggleCompact(button->GetWindow()); break;
+    if (!frame) return;
+    auto window = view_->GetWindow();
+    switch (command) {
+#if defined(OS_MAC)
+      case LargeHeap: {
+        const bool enable = !LargeHeapSelected();
+        std::ofstream file(HeapPath());
+        file << (enable ? "64" : "default") << '\n';
+        break;
+      }
+#endif
+      case Address:
+        address_->RequestFocus();
+        address_->SelectAll(false);
+        break;
+      case Pace120:
+      case Pace240:
+        if (client_->keys() && frame->GetURL().ToString().starts_with("https://kartweb.app/")) {
+          client_->keys()->Toggle(frame, command == Pace120 ? 120 : 240);
+          view_->RequestFocus();
+        }
+        break;
+      case Focus: OnAccelerator(window, Focus); break;
+      case Compact: ToggleCompact(window); break;
+      case Density: ToggleDensity(DensityController::Fixed); break;
+      case AutoDensity: ToggleDensity(DensityController::Automatic); break;
+      case ChooseSync:
+      case ChooseUncapped:
+      case ChooseUncapped1x:
+      case ChooseSync1x:
       case Mode: {
-        const auto next = NextMode(SavedMode());
+        const auto next = command == Mode ? NextMode(SavedMode()) : ChosenMode(command);
         std::ofstream file(ModePath());
         file << (next == RenderMode::Sync1x ? "sync-1x" :
                  next == RenderMode::Uncapped1x ? "uncapped-1x" :
@@ -517,15 +676,15 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         file.close();
         std::string label = ModeLabel(next);
         if (next != ActiveMode()) label += " (재시작)";
-        button->AsLabelButton()->SetText(file ? label : "Error");
-        button->GetWindow()->Layout();
+        if (button) button->AsLabelButton()->SetText(file ? label : "Error");
+        window->Layout();
         view_->RequestFocus();
         break;
       }
       case Audio: {
         const bool muted = !browser->GetHost()->IsAudioMuted();
         browser->GetHost()->SetAudioMuted(muted);
-        button->AsLabelButton()->SetText(muted ? "Unmute" : "Mute");
+        if (button) button->AsLabelButton()->SetText(muted ? "Unmute" : "Mute");
         view_->RequestFocus();
         break;
       }
@@ -542,11 +701,12 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         std::ofstream file(SavePath());
         for (const auto& item : saved) file << item << '\n';
         file.close();
-        button->AsLabelButton()->SetText(!file ? "Error" :
+        if (button) button->AsLabelButton()->SetText(!file ? "Error" :
                                         saved.count(url) ? "Remove" : "Save");
         break;
       }
       case Meter:
+        client_->hud = !client_->hud;
         frame->ExecuteJavaScript(R"JS((()=>{
           const id='__mono_frame_meter';
           const old=document.querySelector('[data-mono-meter]');
@@ -622,8 +782,10 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
            view_->GetBrowser()->GetHost()->TryCloseBrowser();
   }
   void OnWindowDestroyed(CefRefPtr<CefWindow>) override {
+    if (current_shell == this) current_shell = nullptr;
     density_->Pause();
     registration_ = nullptr;
+    client_ = nullptr;
     view_ = nullptr;
     address_ = nullptr;
   }
@@ -638,15 +800,32 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
   CefRefPtr<CefRegistration> registration_;
   CefRect restore_bounds_;
   CefRefPtr<CefBrowserView> view_;
+  CefRefPtr<GameClient> client_;
   CefRefPtr<CefTextfield> address_;
   IMPLEMENT_REFCOUNTING(Shell);
 };
 }  // namespace
 
+mono::MenuState mono::Status(int command) {
+  if (current_shell) return current_shell->State(command);
+  MenuState state;
+  state.enabled = false;
+  return state;
+}
+
+void mono::Perform(int command) {
+  if (current_shell && current_shell->State(command).enabled)
+    current_shell->Execute(command);
+}
+
 SimpleApp::SimpleApp() = default;
 void SimpleApp::OnBeforeCommandLineProcessing(
     const CefString& process_type, CefRefPtr<CefCommandLine> command_line) {
   if (!process_type.empty()) return;
+#if defined(OS_MAC)
+  if (!command_line->HasSwitch("js-flags") && LargeHeapSelected())
+    command_line->AppendSwitchWithValue("js-flags", kLargeHeapFlag);
+#endif
   const auto mode = SavedMode();
   if ((mode == RenderMode::Uncapped1x || mode == RenderMode::Sync1x) &&
       !command_line->HasSwitch("force-device-scale-factor")) {

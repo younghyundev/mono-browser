@@ -70,9 +70,13 @@ if mac:
     CefString(&settings.root_cache_path) = (testRoot.isAbsolutePath ? testRoot : cache.path).UTF8String;
 
 """ + code[next_block:]
-    start = code.index("- (void)createApplication:(id)object {") + len("- (void)createApplication:(id)object {")
+    header = '#include "tests/cefsimple/mono_commands.h"'
+    if header not in code:
+        code = code.replace("@interface SimpleAppDelegate", header + "\n\n@interface SimpleAppDelegate", 1)
+    start = code.index("// Create the application on the UI thread.")
     end = code.index("  // Set the delegate", start)
-    main.write_text(code[:start] + "\n" + Path("src/menu.inc").read_text() + code[end:])
+    main.write_text(code[:start] + "// Create the application on the UI thread.\n"
+                    + Path("src/menu.inc").read_text() + code[end:])
 import base64
 scene = base64.b64encode(Path("bench/orbit.html").read_bytes()).decode("ascii")
 (sample / "orbit.h").write_text('constexpr char kOrbit[] = "data:text/html;charset=utf-8;base64,' + scene + '";\n')
