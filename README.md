@@ -23,51 +23,51 @@ Rates and input times are medians of four runs per mode. Gap counts and maxima c
 
 Enter a game URL in the address bar and press Enter. URLs without a scheme use HTTPS. On macOS, the address bar is the only control in the window. Use the menu bar at the top of the screen for the other controls. Windows uses a toolbar.
 
-On macOS, **이동** contains address selection (⌘L), opening the entered address, Back (⌘[), Reload (⌘R), **라이브러리**, and adding or removing favorites (⌘D). **보기** contains fullscreen (F11), compact and restore, the performance HUD, mute (⇧⌘M), and the start screen. **게임** contains rendering modes, V8 settings, scale controls, Pace settings, memory collection, and Orbit.
+The macOS menu uses the first supported language in your preferences (English or Korean) at launch and defaults to English. **Go** contains address selection (⌘L), opening the entered address, Back (⌘[), Reload (⌘R), **Library**, and adding or removing favorites (⌘D). **View** contains fullscreen (F11), compact and restore, the performance HUD, mute (⇧⌘M), and the start screen. **Game** contains rendering modes, V8 settings, scale controls, Pace settings, memory collection, and Orbit.
 
 On Windows, use **Library**, **Save**, and **Remove** to manage game URLs on this device. **HUD** shows the top document’s rAF rate, P95 and longest interval, and time from the latest key or mouse button press to the next callback, updated every second. **Mute** toggles game audio. **Orbit** opens an offline WebGL 2 benchmark. F11 toggles fullscreen and hides the toolbar. Mac keyboard settings may require Fn + F11.
 
-On macOS, choose **보기 → 시작 화면** and select **흑백 광선** (default), **붉은 서킷**, or **푸른 크롬**. The start screen changes immediately, or when you open **이동 → 라이브러리** during a game. The selection persists across restarts and saved favorites appear below the image.
+On macOS, choose **View → Start Screen** and select **Monochrome Rays** (default), **Red Circuit**, or **Blue Chrome**. The start screen changes immediately, or when you open **Go → Library** during a game. The selection persists across restarts and saved favorites appear below the image.
 
 The browser has one window. Login or payment flows requiring a new window may be blocked. Favorites store complete URLs as plain text, so do not save addresses containing login tokens. On macOS they are stored in `~/Library/Application Support/Mono Browser/`. Existing GameBrowser favorites are copied to the new folder on first launch and the originals are preserved.
 
 ## Performance and display tips
 
-Start with **Sync**. If the game stutters, try **자동 배율** on macOS or **Auto** on Windows to adjust the rendering resolution while keeping the window size. If controls feel slow, compare **Sync** and **Uncapped** with the HUD in the same scene. Change one setting at a time.
+Start with **Sync**. If the game stutters, try **Auto Scale** on macOS or **Auto** on Windows to adjust the rendering resolution while keeping the window size. If controls feel slow, compare **Sync** and **Uncapped** with the HUD in the same scene. Change one setting at a time.
 
 ### Rendering modes
 
-Sync is the default and keeps the browser’s normal synchronization. Uncapped attempts to remove Chromium’s frame limit and can increase power use, heat, and stutter. On macOS choose a mode under **게임 → 렌더링 모드 (재시작 후 적용)**. On Windows click **Sync** or **Uncapped** to select the next mode. Quit the app completely and reopen it to apply the choice. The previous setting remains active while a restart is pending. Select the current mode again to cancel a pending change. The setting applies to all games.
+Sync is the default and keeps the browser’s normal synchronization. Uncapped attempts to remove Chromium’s frame limit and can increase power use, heat, and stutter. On macOS choose a mode under **Game → Rendering Mode (Restart Required)**. On Windows click **Sync** or **Uncapped** to select the next mode. Quit the app completely and reopen it to apply the choice. The previous setting remains active while a restart is pending. Select the current mode again to cancel a pending change. The setting applies to all games.
 
 On macOS, **Sync 1x** and **Uncapped 1x** use the corresponding mode with Chromium’s display scale set to 1. This can reduce the number of pixels rendered on Retina displays. Text and images may look softer. The result depends on window size and the game’s own resolution settings. See the [Retina scaling comparison](bench/kart-scale.md).
 
 ### Scale and window size
 
-Choose **게임 → 자동 배율** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. Auto restores one step after about five seconds of stable frame intervals. If it has to drop back soon after an upgrade, it waits for about ten stable seconds before retrying that scale, then about fifteen after another failed attempt. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.
+Choose **Game → Auto Scale** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. Auto restores one step after about five seconds of stable frame intervals. If it has to drop back soon after an upgrade, it waits for about ten stable seconds before retrying that scale, then about fifteen after another failed attempt. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.
 
 Click **A 1x**, **A .85**, or **A .675** to turn automatic adjustment off and return to the current rendering mode’s default scale. Auto stays active in the current window and starts its assessment at 1x on each new page. Use `--auto-dpr` to start with Auto enabled. Auto takes precedence when combined with `--low-dpr`.
 
 Auto uses the top document’s canvas and browser update intervals. Its effect is limited when a canvas exists only inside a frame or a game fixes its own resolution. Switching scales can briefly interrupt the image. One or two late frames intentionally do not trigger a scale change. See [automatic scaling tests](bench/kart-auto.md).
 
-On macOS, **게임 → 중간 배율 (DPR 0.85)** fixes the pixel scale at 0.85 while keeping the window size. It reduces GPU work from the default 1x while retaining more detail than the low setting. It turns off Auto and low scale. Select it again to restore the default. See [GPU wait and memory at different scales with Pace 288](bench/kart-steady.md).
+On macOS, **Game → Medium Scale (DPR 0.85)** fixes the pixel scale at 0.85 while keeping the window size. It reduces GPU work from the default 1x while retaining more detail than the low setting. It turns off Auto and low scale. Select it again to restore the default. See [GPU wait and memory at different scales with Pace 288](bench/kart-steady.md).
 
-Choose **게임 → 저배율 (DPR 0.675)** on macOS or **DPR** on Windows to fix the page’s device pixel ratio at 0.675. Select it again to restore the previous scale. It stays active between pages without profiles. To enable it at launch, use `--low-dpr`. Auto and DPR cannot be active together. This helps games that resize their canvas with the scale, though text and images may blur and games with fixed internal resolutions may not change. The [pixel scale test](bench/kart-dpr.md) used macOS Uncapped 1x with Compact off.
+Choose **Game → Low Scale (DPR 0.675)** on macOS or **DPR** on Windows to fix the page’s device pixel ratio at 0.675. Select it again to restore the previous scale. It stays active between pages without profiles. To enable it at launch, use `--low-dpr`. Auto and DPR cannot be active together. This helps games that resize their canvas with the scale, though text and images may blur and games with fixed internal resolutions may not change. The [pixel scale test](bench/kart-dpr.md) used macOS Uncapped 1x with Compact off.
 
-In a normal window choose **보기 → 작은 창 (864 × 486)** on macOS or **Compact** on Windows to set the game area to 864 × 486 without restarting. Use **창 크기 복원** or **Restore** to restore the previous size and position. First exit maximized or fullscreen mode. The size lasts for the current session. Use `--compact` to start small. These dimensions are logical units before display scaling. On Retina, choose Uncapped 1x and restart for the conditions in the [compact window test](bench/kart-compact.md). Text and game controls may become small.
+In a normal window choose **View → Compact Window (864 × 486)** on macOS or **Compact** on Windows to set the game area to 864 × 486 without restarting. Use **Restore Window Size** or **Restore** to restore the previous size and position. First exit maximized or fullscreen mode. The size lasts for the current session. Use `--compact` to start small. These dimensions are logical units before display scaling. On Retina, choose Uncapped 1x and restart for the conditions in the [compact window test](bench/kart-compact.md). Text and game controls may become small.
 
 ### HUD and experimental controls
 
 The HUD shows the time from the latest key press (**Key→rAF**) or mouse button press (**Mouse→rAF**) to the next update callback. **DOM** measures from the event timestamp to the page’s HUD listener and **Wait** measures from that listener to the next callback. Values are milliseconds and independent rounding can make their sum differ by 0.1 ms. Physical keyboard, mouse and monitor latency are excluded. Input values are not saved and events from text fields are excluded. Long frames over 33.33 ms are shown in orange. See the [Sync 1x input latency experiment](bench/key-latency.md).
 
-On macOS, pause the game before choosing **게임 → 메모리 회수 요청 (일시정지 권장)**. It requests one garbage collection from the current page and does not pause the game. In a [memory test](bench/kart-resident.md), update callbacks stopped for about 106 ms and memory savings diminished over time.
+On macOS, pause the game before choosing **Game → Request Memory Cleanup (Pause First)**. It requests one garbage collection from the current page and does not pause the game. In a [memory test](bench/kart-resident.md), update callbacks stopped for about 106 ms and memory savings diminished over time.
 
-The Mac-only **게임 → V8 64 MiB (실험)** can be tried once. The [V8 experiment](bench/kart-v8.md) observed fewer collections during a run and higher renderer memory use. Quit with ⌘Q and reopen to apply changes. The setting remains enabled until explicitly turned off.
+The Mac-only **Game → V8 64 MiB (Experimental)** can be tried once. The [V8 experiment](bench/kart-v8.md) observed fewer collections during a run and higher renderer memory use. Quit with ⌘Q and reopen to apply changes. The setting remains enabled until explicitly turned off.
 
 ### Site performance profiles
 
 1. Open an HTTP or HTTPS site and choose a scale mode and, optionally, a Pace target.
-2. Select **게임 → 이 사이트에 성능 설정 저장** on macOS or **Profile** on Windows. Save again to replace the settings. The Windows button changes to **Update**.
-3. Reload or revisit the site to restore the profile. Auto saves the adaptive mode, not its current scale. Choose **게임 → 이 사이트의 성능 설정 삭제** on macOS or **Clear** on Windows to remove the profile, restore the startup scale and turn Pace off.
+2. Select **Game → Save Performance Settings for This Site** on macOS or **Profile** on Windows. Save again to replace the settings. The Windows button changes to **Update**.
+3. Reload or revisit the site to restore the profile. Auto saves the adaptive mode, not its current scale. Choose **Game → Delete Performance Settings for This Site** on macOS or **Clear** on Windows to remove the profile, restore the startup scale and turn Pace off.
 
 Profiles are keyed by scheme, host and port. Paths on the same origin share a profile. Subdomains use separate profiles. Mono stores origins and settings in plain text in the local `site-profiles.txt` file, excluding paths and queries. When leaving a profiled site, Mono applies the next site’s profile or the startup scale.
 
@@ -75,7 +75,7 @@ Rendering mode and V8 settings apply to the whole app. In Sync, Mono applies onl
 
 ### Pace (experimental)
 
-Restart in **Uncapped** or, on Mac, **Uncapped 1x**. Open an HTTP or HTTPS game page. On macOS choose **게임 → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 288 and off. On either platform, click the game area to use the shortcuts below.
+Restart in **Uncapped** or, on Mac, **Uncapped 1x**. Open an HTTP or HTTPS game page. On macOS choose **Game → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 288 and off. On either platform, click the game area to use the shortcuts below.
 
 Pace adjusts animation callbacks on the main page. Actual display rates vary. Games using embedded frames, workers or previously cached callbacks may be unaffected. If a game behaves unexpectedly, turn Pace off, update any saved profile and reload.
 
@@ -85,7 +85,7 @@ Pace adjusts animation callbacks on the main page. Actual display rates vary. Ga
 | Shift+F8 | Pace 240 | 240 |
 | Shift+F9 | Pace 288 (experimental) | 288 |
 
-Select the active mode again to turn it off. Switching targets takes effect immediately. Reloading restores saved Pace settings or turns Pace off if none are saved. All three modes bring the next callback forward when you press or release a key or mouse button. Mouse movement does not trigger this behavior. See [keyboard and mouse timing](bench/pace-input.md).
+Select the active mode again to turn it off. Switching targets takes effect immediately. Reloading restores saved Pace settings or turns Pace off if none are saved. All three modes bring the next callback forward when you press or release a key or mouse button. Mouse movement does not trigger this behavior. See [keyboard and mouse timing](bench/pace-input.md) and [Pace startup measurements](bench/pace-startup.md).
 
 ## Orbit benchmark
 

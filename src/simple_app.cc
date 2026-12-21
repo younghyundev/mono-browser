@@ -819,9 +819,9 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         const auto flags = CefCommandLine::GetGlobalCommandLine();
         const bool active = flags->GetSwitchValue("js-flags").ToString() == kLargeHeapFlag;
         state.checked = LargeHeapSelected();
-        state.title = "V8 64 MiB (실험)";
+        state.title = MenuText("V8 64 MiB (실험)", "V8 64 MiB (Experimental)");
         if (active != state.checked)
-          state.title += state.checked ? " · 재시작 후 켜짐" : " · 이번 실행만 켜짐";
+          state.title += state.checked ? MenuText(" · 재시작 후 켜짐", " · On After Restart") : MenuText(" · 이번 실행만 켜짐", " · On for This Session Only");
         break;
       }
 #endif
@@ -832,8 +832,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         state.enabled = !origin.empty() && !browser->IsLoading() && (command == SaveProfile || saved);
         if (command == SaveProfile) {
           state.checked = saved != nullptr;
-          state.title = client_->profile_error ? "저장 오류 · 사이트 설정 다시 저장" :
-                                                "이 사이트에 성능 설정 저장";
+          state.title = client_->profile_error ? MenuText("저장 오류 · 사이트 설정 다시 저장", "Save Failed · Retry Saving Site Settings") :
+                                                MenuText("이 사이트에 성능 설정 저장", "Save Performance Settings for This Site");
         }
         break;
       }
@@ -842,13 +842,13 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         auto url = WebURL(browser->GetMainFrame()->GetURL().ToString());
         state.enabled = !url.empty();
         state.title = state.enabled && Favorites().count(url)
-                          ? "즐겨찾기에서 삭제" : "즐겨찾기에 추가";
+                          ? MenuText("즐겨찾기에서 삭제", "Remove from Favorites") : MenuText("즐겨찾기에 추가", "Add to Favorites");
         break;
       }
       case Focus: state.checked = window->IsFullscreen(); break;
       case Compact:
         state.enabled = !window->IsFullscreen() && !window->IsMaximized();
-        state.title = restore_bounds_.width > 0 ? "창 크기 복원" : "작은 창 (864 × 486)";
+        state.title = restore_bounds_.width > 0 ? MenuText("창 크기 복원", "Restore Window Size") : MenuText("작은 창 (864 × 486)", "Compact Window (864 × 486)");
         break;
       case Audio: state.checked = browser->GetHost()->IsAudioMuted(); break;
       case Meter: state.checked = client_->hud; break;
@@ -856,7 +856,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       case Density: state.checked = density_->mode() == DensityController::Fixed; break;
       case AutoDensity:
         state.checked = density_->mode() == DensityController::Automatic;
-        state.title = "자동 배율";
+        state.title = MenuText("자동 배율", "Auto Scale");
         if (state.checked)
           state.title += density_->ratio() == 1 ? " (1x)" :
                          density_->ratio() == 0.85 ? " (0.85x)" : " (0.675x)";
@@ -868,8 +868,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         const auto mode = ChosenMode(command);
         state.checked = SavedMode() == mode;
         state.title = ModeLabel(mode);
-        if (mode == ActiveMode() && !state.checked) state.title += " (현재)";
-        if (mode != ActiveMode() && state.checked) state.title += " (재시작 필요)";
+        if (mode == ActiveMode() && !state.checked) state.title += MenuText(" (현재)", " (Current)");
+        if (mode != ActiveMode() && state.checked) state.title += MenuText(" (재시작 필요)", " (Restart Required)");
         break;
       }
       case Pace120:

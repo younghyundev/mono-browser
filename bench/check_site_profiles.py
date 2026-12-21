@@ -7,7 +7,7 @@ import time
 from unittest.mock import patch
 
 from check_backend import Page
-from check_mac_menu import applescript
+from check_mac_menu import KOREAN, applescript
 from check_render import orbit_session
 from run import APPS, LoopbackServer, temporary_profile
 
@@ -57,7 +57,7 @@ def check(exe):
             call("Page.navigate", url=url)
             wait(lambda: js("location.href") == url and js("document.readyState") == "complete")
 
-        with orbit_session("Mono", exe, one_x=True, probe_url=first) as call:
+        with orbit_session("Mono", exe, one_x=True, probe_url=first, switches=KOREAN) as call:
             expect(1, False)
             navigate(first + "private?token=secret#section")
             click("중간 배율 (DPR 0.85)")
@@ -96,7 +96,7 @@ def check(exe):
                 wait(lambda: path.read_text() == original)
             print("Verified separate ports, shared paths, back/forward and URL privacy")
 
-        with orbit_session("Mono", exe, sync_one_x=True, probe_url=first) as call:
+        with orbit_session("Mono", exe, sync_one_x=True, probe_url=first, switches=KOREAN) as call:
             expect(.85, False)
             click("저배율 (DPR 0.675)")
             expect(.675, False)
@@ -104,7 +104,7 @@ def check(exe):
             wait(lambda: first.rstrip("/") + "\t1\t240" in path.read_text())
             print("Verified persistence and preservation of Pace while in Sync")
 
-        with orbit_session("Mono", exe, one_x=True, probe_url=first) as call:
+        with orbit_session("Mono", exe, one_x=True, probe_url=first, switches=KOREAN) as call:
             expect(.675, True)
             click(DELETE)
             expect(1, False)

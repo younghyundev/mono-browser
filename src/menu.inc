@@ -12,6 +12,12 @@
 }
 
 - (void)createApplication:(id)object {
+  NSArray<NSString*>* languages = [NSBundle preferredLocalizationsFromArray:@[@"en", @"ko"]
+                                                           forPreferences:NSLocale.preferredLanguages];
+  mono::koreanMenu = [languages.firstObject isEqualToString:@"ko"];
+  auto text = ^NSString*(NSString* ko, NSString* en) {
+    return mono::koreanMenu ? ko : en;
+  };
   NSMenu* bar = [[NSMenu alloc] init];
   auto menu = ^NSMenu*(NSMenu* parent, NSString* title) {
     NSMenu* child = [[NSMenu alloc] initWithTitle:title];
@@ -25,63 +31,63 @@
     item.tag = command;
   };
   NSMenu* appMenu = menu(bar, @"Mono Browser");
-  [appMenu addItemWithTitle:@"Mono Browser 가리기" action:@selector(hide:) keyEquivalent:@"h"];
+  [appMenu addItemWithTitle:text(@"Mono Browser 가리기", @"Hide Mono Browser") action:@selector(hide:) keyEquivalent:@"h"];
   [appMenu addItem:[NSMenuItem separatorItem]];
-  [appMenu addItemWithTitle:@"Mono Browser 종료" action:@selector(terminate:) keyEquivalent:@"q"];
+  [appMenu addItemWithTitle:text(@"Mono Browser 종료", @"Quit Mono Browser") action:@selector(terminate:) keyEquivalent:@"q"];
 
-  NSMenu* edit = menu(bar, @"편집");
-  [edit addItemWithTitle:@"실행 취소" action:@selector(undo:) keyEquivalent:@"z"];
-  [edit addItemWithTitle:@"다시 실행" action:@selector(redo:) keyEquivalent:@"Z"];
+  NSMenu* edit = menu(bar, text(@"편집", @"Edit"));
+  [edit addItemWithTitle:text(@"실행 취소", @"Undo") action:@selector(undo:) keyEquivalent:@"z"];
+  [edit addItemWithTitle:text(@"다시 실행", @"Redo") action:@selector(redo:) keyEquivalent:@"Z"];
   [edit addItem:[NSMenuItem separatorItem]];
-  [edit addItemWithTitle:@"오려두기" action:@selector(cut:) keyEquivalent:@"x"];
-  [edit addItemWithTitle:@"복사" action:@selector(copy:) keyEquivalent:@"c"];
-  [edit addItemWithTitle:@"붙여넣기" action:@selector(paste:) keyEquivalent:@"v"];
-  [edit addItemWithTitle:@"모두 선택" action:@selector(selectAll:) keyEquivalent:@"a"];
+  [edit addItemWithTitle:text(@"오려두기", @"Cut") action:@selector(cut:) keyEquivalent:@"x"];
+  [edit addItemWithTitle:text(@"복사", @"Copy") action:@selector(copy:) keyEquivalent:@"c"];
+  [edit addItemWithTitle:text(@"붙여넣기", @"Paste") action:@selector(paste:) keyEquivalent:@"v"];
+  [edit addItemWithTitle:text(@"모두 선택", @"Select All") action:@selector(selectAll:) keyEquivalent:@"a"];
 
-  NSMenu* go = menu(bar, @"이동");
-  add(go, @"주소창 선택", mono::Address, @"l");
-  add(go, @"입력한 주소 열기", mono::Open, @"");
-  add(go, @"뒤로", mono::Back, @"[");
-  add(go, @"새로고침", mono::Reload, @"r");
+  NSMenu* go = menu(bar, text(@"이동", @"Go"));
+  add(go, text(@"주소창 선택", @"Select Address"), mono::Address, @"l");
+  add(go, text(@"입력한 주소 열기", @"Open Entered Address"), mono::Open, @"");
+  add(go, text(@"뒤로", @"Back"), mono::Back, @"[");
+  add(go, text(@"새로고침", @"Reload"), mono::Reload, @"r");
   [go addItem:[NSMenuItem separatorItem]];
-  add(go, @"라이브러리", mono::Library, @"");
-  add(go, @"즐겨찾기에 추가", mono::Save, @"d");
+  add(go, text(@"라이브러리", @"Library"), mono::Library, @"");
+  add(go, text(@"즐겨찾기에 추가", @"Add to Favorites"), mono::Save, @"d");
 
-  NSMenu* view = menu(bar, @"보기");
-  add(view, @"전체 화면 전환 (F11)", mono::Focus, @"");
-  add(view, @"작은 창 (864 × 486)", mono::Compact, @"");
-  add(view, @"성능 표시 (HUD)", mono::Meter, @"");
-  add(view, @"음소거", mono::Audio, @"m");
+  NSMenu* view = menu(bar, text(@"보기", @"View"));
+  add(view, text(@"전체 화면 전환 (F11)", @"Toggle Full Screen (F11)"), mono::Focus, @"");
+  add(view, text(@"작은 창 (864 × 486)", @"Compact Window (864 × 486)"), mono::Compact, @"");
+  add(view, text(@"성능 표시 (HUD)", @"Performance HUD"), mono::Meter, @"");
+  add(view, text(@"음소거", @"Mute"), mono::Audio, @"m");
   view.itemArray.lastObject.keyEquivalentModifierMask =
       NSEventModifierFlagCommand | NSEventModifierFlagShift;
 
-  NSMenu* hero = menu(view, @"시작 화면");
-  add(hero, @"흑백 광선", mono::HeroVelocity, @"");
-  add(hero, @"붉은 서킷", mono::HeroApex, @"");
-  add(hero, @"푸른 크롬", mono::HeroOrbit, @"");
+  NSMenu* hero = menu(view, text(@"시작 화면", @"Start Screen"));
+  add(hero, text(@"흑백 광선", @"Monochrome Rays"), mono::HeroVelocity, @"");
+  add(hero, text(@"붉은 서킷", @"Red Circuit"), mono::HeroApex, @"");
+  add(hero, text(@"푸른 크롬", @"Blue Chrome"), mono::HeroOrbit, @"");
 
-  NSMenu* game = menu(bar, @"게임");
-  NSMenu* render = menu(game, @"렌더링 모드 (재시작 후 적용)");
+  NSMenu* game = menu(bar, text(@"게임", @"Game"));
+  NSMenu* render = menu(game, text(@"렌더링 모드 (재시작 후 적용)", @"Rendering Mode (Restart Required)"));
   add(render, @"Sync", mono::ChooseSync, @"");
   add(render, @"Uncapped", mono::ChooseUncapped, @"");
   add(render, @"Uncapped 1x", mono::ChooseUncapped1x, @"");
   add(render, @"Sync 1x", mono::ChooseSync1x, @"");
-  add(game, @"V8 64 MiB (실험)", mono::LargeHeap, @"");
-  add(game, @"중간 배율 (DPR 0.85)", mono::MediumDensity, @"");
-  add(game, @"저배율 (DPR 0.675)", mono::Density, @"");
-  add(game, @"자동 배율", mono::AutoDensity, @"");
+  add(game, text(@"V8 64 MiB (실험)", @"V8 64 MiB (Experimental)"), mono::LargeHeap, @"");
+  add(game, text(@"중간 배율 (DPR 0.85)", @"Medium Scale (DPR 0.85)"), mono::MediumDensity, @"");
+  add(game, text(@"저배율 (DPR 0.675)", @"Low Scale (DPR 0.675)"), mono::Density, @"");
+  add(game, text(@"자동 배율", @"Auto Scale"), mono::AutoDensity, @"");
   [game addItem:[NSMenuItem separatorItem]];
   NSMenu* pace = menu(game, @"Pace (Uncapped)");
-  game.itemArray.lastObject.toolTip = @"Uncapped 또는 Uncapped 1x에서 웹페이지의 갱신 빈도를 조절합니다.";
+  game.itemArray.lastObject.toolTip = text(@"Uncapped 또는 Uncapped 1x에서 웹페이지의 갱신 빈도를 조절합니다.", @"Adjust page update frequency in Uncapped or Uncapped 1x mode.");
   add(pace, @"Pace 120 (⇧F7)", mono::Pace120, @"");
   add(pace, @"Pace 240 (⇧F8)", mono::Pace240, @"");
-  add(pace, @"Pace 288 (실험 · ⇧F9)", mono::Pace288, @"");
+  add(pace, text(@"Pace 288 (실험 · ⇧F9)", @"Pace 288 (Experimental · ⇧F9)"), mono::Pace288, @"");
   [game addItem:[NSMenuItem separatorItem]];
-  add(game, @"이 사이트에 성능 설정 저장", mono::SaveProfile, @"");
-  game.itemArray.lastObject.toolTip = @"현재 배율과 Pace를 저장하고 다음 방문부터 자동으로 적용합니다.";
-  add(game, @"이 사이트의 성능 설정 삭제", mono::DeleteProfile, @"");
+  add(game, text(@"이 사이트에 성능 설정 저장", @"Save Performance Settings for This Site"), mono::SaveProfile, @"");
+  game.itemArray.lastObject.toolTip = text(@"현재 배율과 Pace를 저장하고 다음 방문부터 자동으로 적용합니다.", @"Save the current scale and Pace for future visits.");
+  add(game, text(@"이 사이트의 성능 설정 삭제", @"Delete Performance Settings for This Site"), mono::DeleteProfile, @"");
   [game addItem:[NSMenuItem separatorItem]];
-  add(game, @"메모리 회수 요청 (일시정지 권장)", mono::CollectMemory, @"");
-  game.itemArray.lastObject.toolTip = @"화면이 잠시 멈출 수 있습니다. 게임을 일시정지한 뒤 사용하세요.";
-  add(game, @"Orbit 벤치마크", mono::Benchmark, @"");
+  add(game, text(@"메모리 회수 요청 (일시정지 권장)", @"Request Memory Cleanup (Pause First)"), mono::CollectMemory, @"");
+  game.itemArray.lastObject.toolTip = text(@"화면이 잠시 멈출 수 있습니다. 게임을 일시정지한 뒤 사용하세요.", @"Pause the game first. The page may briefly freeze.");
+  add(game, text(@"Orbit 벤치마크", @"Orbit Benchmark"), mono::Benchmark, @"");
   NSApp.mainMenu = bar;

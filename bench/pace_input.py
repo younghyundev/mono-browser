@@ -43,7 +43,7 @@ SCENE = """
 """
 
 
-def measure(url, header, pair, hz, count, mode=None):
+def measure(url, header, pair, hz, count, mode=None, startup=False):
     rng = random.Random(42 + pair)
     name = "Chrome" if mode == "Chrome" else "Mono"
     paced = mode in (None, "Pace")
@@ -54,6 +54,12 @@ def measure(url, header, pair, hz, count, mode=None):
                 raise RuntimeError(r["exceptionDetails"]["text"])
             return r["result"].get("value")
 
+        # DevTools can expose the target before Orbit has created its canvas.
+        deadline = time.monotonic() + 5
+        while not js("document.readyState === 'complete' && typeof draw === 'function'"):
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Orbit scene did not initialize")
+            time.sleep(.05)
         if mode:
             call("Emulation.setDeviceMetricsOverride", width=960, height=640,
                  deviceScaleFactor=1, mobile=False)
@@ -85,6 +91,11 @@ def measure(url, header, pair, hz, count, mode=None):
         raise RuntimeError("Incomplete scene or input stream")
     frames = data["frames"]
     stats = interval_stats(frames, start, frames[-1])
+    if startup:
+        if len(frames) < 4 or frames[3] >= start:
+            raise RuntimeError("Insufficient warmup frames")
+        stats.extend(frames[i+1] - frames[i] for i in range(3))
+        stats.append(sum(b - a > 1000 / 60 for a, b in zip(frames, frames[1:]) if b <= start))
     for event, rows in data["inputs"].items():
         values = [*summarize(rows), *stats]
         yield [pair, mode or header.name, hz if paced else "", event, count, *(round(v, 3) for v in values)]
@@ -96,12 +107,14 @@ if __name__ == "__main__":
     parser.add_argument("--hz", type=int, choices=(120, 240, 288), default=240)
     parser.add_argument("--count", type=int, default=60)
     parser.add_argument("--compare", action="store_true", help="Compare Chrome and three Mono modes")
+    parser.add_argument("--startup", action="store_true", help="Also record the first three gaps and warmup stalls")
     args = parser.parse_args()
     if args.compare == bool(args.headers) or args.count < 1:
         parser.error("Provide --compare or one or more headers, and a positive count")
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(["pair", "mode" if args.compare else "header", "target", "event", "count", "dispatch_ms", "wait_ms",
-                     "total_ms", "p95_ms", "raf_hz", "low_hz", "p99_ms", "peak_ms", "over8", "over16"])
+                     "total_ms", "p95_ms", "raf_hz", "low_hz", "p99_ms", "peak_ms", "over8", "over16"] +
+                    (["gap1_ms", "gap2_ms", "gap3_ms", "warmup_over16"] if args.startup else []))
     with LoopbackServer(("127.0.0.1", 0), Page) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -114,12 +127,12 @@ if __name__ == "__main__":
                 for pair in range(1, 5):
                     for offset in (0, 1, 3, 2):
                         mode = modes[(pair - 1 + offset) % 4]
-                        writer.writerows(measure(url, header, pair, args.hz, args.count, mode))
+                        writer.writerows(measure(url, header, pair, args.hz, args.count, mode, args.startup))
                         sys.stdout.flush()
             else:
                 for pair in range(1, 4):
                     for header in args.headers if pair % 2 else reversed(args.headers):
-                        writer.writerows(measure(url, header, pair, args.hz, args.count))
+                        writer.writerows(measure(url, header, pair, args.hz, args.count, startup=args.startup))
                         sys.stdout.flush()
         finally:
             server.shutdown()

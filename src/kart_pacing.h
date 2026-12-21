@@ -53,12 +53,12 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
         return;
       }
       // On some scenes a tick without drawing is followed by a long wait.
-      // After three such cycles, defer the request and use its first tick.
+      // After two consecutive cycles, defer the request and use its first tick.
       if (!delayed) {
         // A repeated ~19 ms wait also misses two intervals at 120 Hz.
         const threshold = Math.min(3 * period, 12.5);
         stalls = skipped && !document.hidden && now - last > threshold ? stalls + 1 : 0;
-        delayed = stalls >= 3;
+        delayed = stalls >= 2;
         skipped = false;
       }
       last = now;

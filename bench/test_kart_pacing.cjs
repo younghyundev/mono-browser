@@ -116,7 +116,13 @@ context.clearTimeout = token => timers.delete(token);
 toggle();
 request(sample);
 tick(200);
-for (const t of [200, 218, 236]) {
+// An isolated stall followed by an on-time frame must not count toward the pair.
+request(sample);
+tick(201);
+tick(218);
+request(sample);
+tick(222.3);
+for (const t of [222.3, 240.3]) {
   request(sample);
   assert.equal(queue.size, 1);
   tick(t + 1);
@@ -128,16 +134,16 @@ assert.equal(queue.size, 0);
 assert.equal(timers.size, 1);
 const [tokenId, wake] = timers.entries().next().value;
 timers.delete(tokenId);
-clock = 257;
+clock = 261;
 wake();
-tick(258);
-assert.equal(calls.at(-1), 258);
+tick(262);
+assert.equal(calls.at(-1), 262);
 request(sample);
-clock = 260;
+clock = 264;
 listeners.get('keydown')({isTrusted:true});
 assert.equal(timers.size, 0);
-tick(261);
-assert.equal(calls.at(-1), 261);
+tick(265);
+assert.equal(calls.at(-1), 265);
 request(sample);
 assert.equal(timers.size, 1);
 listeners.get('keydown')({isTrusted:true});
@@ -148,8 +154,8 @@ listeners.get('mousedown')({isTrusted:true});
 assert.deepEqual([...timers.keys()], [priorityTimer]);
 toggle();
 assert.equal(timers.size, 0);
-tick(262);
-assert.equal(calls.at(-1), 262);
+tick(266);
+assert.equal(calls.at(-1), 266);
 assert.equal(queue.size, 0);
 assert.equal(window.cancelAnimationFrame, native.cancelAnimationFrame);
 
@@ -252,7 +258,7 @@ context.location = {protocol:'http:', origin:'http://localhost:8000'};
 setPace(120, true);
 request(sample);
 tick(700);
-for (const t of [700, 718, 736]) {
+for (const t of [700, 718]) {
   request(sample);
   tick(t + 1);
   tick(t + 18);

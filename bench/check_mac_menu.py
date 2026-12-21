@@ -11,6 +11,9 @@ from check_backend import Page
 from run import APPS, LoopbackServer
 
 
+KOREAN = ("-AppleLanguages", "(ko-KR,en)")
+
+
 def applescript(pid, command):
     script = f'''tell application "System Events"
       tell (first application process whose unix id is {pid})
@@ -31,7 +34,7 @@ def check_collection(exe):
         thread.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/"
-            with orbit_session("Mono", exe, probe_url=url) as call:
+            with orbit_session("Mono", exe, probe_url=url, switches=KOREAN) as call:
                 def evaluate(expr):
                     return call("Runtime.evaluate", expression=expr, returnByValue=True)["result"]["value"]
 
@@ -60,7 +63,7 @@ def check_collection(exe):
 
 
 def check(exe, skip_focus=False):
-    with orbit_session("Mono", exe, one_x=True) as call:
+    with orbit_session("Mono", exe, one_x=True, switches=KOREAN) as call:
         pid = call.pid
         if not skip_focus:
             applescript(pid, "set frontmost to true")
@@ -150,6 +153,23 @@ def check(exe, skip_focus=False):
         print("Verified menu groups, HUD, DPR, compact view, navigation and all start images.")
 
 
+def check_english(exe):
+    with orbit_session("Mono", exe, one_x=True, switches=("-AppleLanguages", "(en-US,ko)")) as call:
+        for name in ("Edit", "Go", "View", "Game"):
+            assert applescript(call.pid, f'return exists menu bar item "{name}" of bar') == "true"
+        view = 'menu 1 of menu bar item "View" of bar'
+        game = 'menu 1 of menu bar item "Game" of bar'
+        for label in ("Auto Scale", "Rendering Mode (Restart Required)", "Save Performance Settings for This Site"):
+            assert applescript(call.pid, f'return exists menu item "{label}" of {game}') == "true"
+        applescript(call.pid, f'click menu item "Compact Window (864 × 486)" of {view}')
+        deadline = time.monotonic() + 5
+        while applescript(call.pid, f'return exists menu item "Restore Window Size" of {view}') != "true":
+            if time.monotonic() > deadline:
+                raise AssertionError("English restore label missing")
+            time.sleep(.1)
+        print("Verified English menus and dynamic compact window title.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", type=Path, default=APPS["Mono"])
@@ -158,3 +178,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     check(args.exe, args.skip_focus)
     check_collection(args.exe)
+    check_english(args.exe)

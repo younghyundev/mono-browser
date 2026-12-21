@@ -11,6 +11,12 @@ enum Control {
   CollectMemory, SaveProfile, DeleteProfile, CyclePace
 };
 
+// Set once when AppKit creates the menu, before any validation callbacks.
+inline bool koreanMenu = false;
+inline const char* MenuText(const char* ko, const char* en) {
+  return koreanMenu ? ko : en;
+}
+
 struct MenuState {
   bool enabled = true;
   bool checked = false;
