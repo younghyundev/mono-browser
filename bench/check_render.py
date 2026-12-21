@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+from urllib.parse import urlsplit
 
 import websocket
 from run import APPS, HERE
@@ -126,7 +127,8 @@ def check_auto(call):
 
 
 @contextmanager
-def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False, low_dpr=False, auto_dpr=False, switches=()):
+def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
+                  low_dpr=False, auto_dpr=False, switches=(), probe_url=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -135,7 +137,14 @@ def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False, lo
                 "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
                 "--disable-background-timer-throttling", f"--remote-debugging-port={port}"]
         if name == "Mono":
-            args.append("--orbit")
+            if probe_url:
+                probe = urlsplit(probe_url)
+                if (probe.scheme != "http" or not probe.port or
+                        probe.netloc != f"127.0.0.1:{probe.port}"):
+                    raise ValueError("Expected a local probe")
+                args.extend(["--url=" + probe_url, "--use-mock-keychain"])
+            else:
+                args.append("--orbit")
             if auto_dpr:
                 args.append("--auto-dpr")
             if low_dpr:
@@ -155,17 +164,20 @@ def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False, lo
                 time.sleep(.25)
                 try:
                     with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list",timeout=2) as r:
-                        page = next(t for t in json.load(r) if t["type"]=="page" and t["title"].startswith("Orbit"))
+                        page = next(t for t in json.load(r) if t["type"] == "page" and
+                                    (t["url"] == probe_url if probe_url else t["title"].startswith("Orbit")))
                     break
                 except (OSError, StopIteration):
                     continue
             else:
-                raise RuntimeError("Orbit did not load")
+                raise RuntimeError("Benchmark page did not load")
             ws = websocket.create_connection(page["webSocketDebuggerUrl"], timeout=30, suppress_origin=True)
             def call(method, **params):
                 ws.send(json.dumps(dict(id=1, method=method, params=params)))
                 while True:
                     response = json.loads(ws.recv())
+                    if response.get("method") == "Inspector.targetCrashed":
+                        raise RuntimeError("Renderer crashed")
                     if response.get("id")==1:
                         if "error" in response:
                             raise RuntimeError(response["error"])
