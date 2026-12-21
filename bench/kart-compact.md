@@ -1,4 +1,4 @@
-# 카트웹 부스터 발동 후 연속으로 느려지는 구간
+# 레이싱 게임 부스터 발동 후 연속으로 느려지는 구간
 
 [회차별 CSV](kart-compact.csv) · [이전 배율 비교](kart-scale.md)
 
@@ -22,5 +22,5 @@ Uncapped 1x에서 부스터를 입력하고 약 100ms가 지나면 한두 번의
 - Apple M4 Pro, macOS 26.7.4, Mono Browser / Chromium 156에서 무음으로 빌리지 고가의 질주 싱글 연습 타임어택을 반복했다. 앱 시작마다 예열한 뒤 이전 측정과 같은 입력을 사용했다. 모든 조건은 Uncapped 1x이며 백그라운드 제한을 해제했다. 표의 순서로 측정했다.
 - 실제 Compact 창은 시작 옵션 `--compact`로 열었다. 부스터 입력 710ms 뒤 캡처에서 벽과 충돌해 속도가 0인 mtl3과 compact3은 제외했다.
 - 부스터 입력 직후 620ms 동안 단일 최장 간격과 8.33ms를 초과한 간격이 연달아 나타난 최장 구간을 기록했다. 8.33ms는 120Hz에서 한 주기에 해당하는 근삿값이다. 관측 구간 경계에 걸친 간격도 포함했다. CSV의 입력 수치는 회당 합성 키다운 5건의 중앙값이며 표는 조건별로 입력을 모아서 계산했다.
-- 카트웹의 내부 해상도, 실제 화면에 표시된 프레임과 키보드 지연은 별도로 측정하지 않았다. 각 조건의 반복 횟수가 적고 입력과 게임 위치에 오차가 있다. Metal 라이브러리 캐시는 `--enable-angle-features=enableInMemoryMtlLibraryCache`를 요청했지만 활성화 여부를 검증하지 못해 앱에 포함하지 않았다.
+- 테스트 게임의 내부 해상도, 실제 화면에 표시된 프레임과 키보드 지연은 별도로 측정하지 않았다. 각 조건의 반복 횟수가 적고 입력과 게임 위치에 오차가 있다. Metal 라이브러리 캐시는 `--enable-angle-features=enableInMemoryMtlLibraryCache`를 요청했지만 활성화 여부를 검증하지 못해 앱에 포함하지 않았다.
 - macOS 빌드 후 `python bench/check_render.py --one-x --compact`로 실제 창의 페이지 크기와 DPR, Orbit WebGL 픽셀을 확인한다. 로컬 타이밍 파일이 있으면 `python bench/boost.py --budget-ms 8.33 bench/runs/compact-20261221/*.json`으로 집계한다.

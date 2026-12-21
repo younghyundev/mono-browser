@@ -21,6 +21,6 @@
 
 ## 측정 방법
 
-- macOS, Mono Browser 11d1f5d, 임시 프로필, 무음, Uncapped 1x, 기본 V8, Pace 288, 캔버스 1264×711. 카트웹 싱글 연습 빌리지 고가의 질주에서 예열 후 8회 재시작했다. 매번 13초 대기 후 [동일한 입력](kart-288.md)으로 10.32초씩 측정했다. 부스터 화면은 239~240km/h였다.
+- macOS, Mono Browser 11d1f5d, 임시 프로필, 무음, Uncapped 1x, 기본 V8, Pace 288, 캔버스 1264×711. 레이싱 게임 싱글 연습 빌리지 고가의 질주에서 예열 후 8회 재시작했다. 매번 13초 대기 후 [동일한 입력](kart-288.md)으로 10.32초씩 측정했다. 부스터 화면은 239~240km/h였다.
 - 매회 일시정지 후 Runtime.getHeapUsage, Memory.getDOMCounters, Tracing.requestMemoryDump의 private_footprint_bytes와 blink_gc/main/heap, ps의 RSS를 기록했다. 주행 중에는 메모리 덤프를 뜨지 않았다. 8회차 이후 약 30초 기다렸다가 HeapProfiler.collectGarbage를 한 번 호출했다.
 - [CSV](kart-resident.csv)의 seconds는 측정 시작 후 경과 시간이다. initial과 warm은 비교에서 제외했다. callbacks_hz는 페이지의 requestAnimationFrame 실행 빈도다. 실제 디스플레이 FPS와 다를 수 있다. fallback 기록은 계측하지 않아 null이다.

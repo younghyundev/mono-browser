@@ -1,4 +1,4 @@
-"""Summarize separate compositor and Metal passes of the Kartweb drive."""
+"""Summarize separate compositor and Metal passes of the practice drive."""
 import argparse
 import csv
 import json

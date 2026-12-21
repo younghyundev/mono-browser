@@ -24,7 +24,7 @@ Node v20.18.1에서 `node --expose-gc --trace-gc bench/batch_cost.cjs [헤더 �
 
 ## 측정 조건
 
-- Apple M4 Pro, macOS, Mono Browser ddd3d5d, 카트웹 v39.11, 빌리지 고가의 질주 싱글 연습, 임시 프로필, 무음, Uncapped 1x, 기본 V8, 캔버스 1264×711.
+- Apple M4 Pro, macOS, Mono Browser ddd3d5d, 테스트 게임 v39.11, 빌리지 고가의 질주 싱글 연습, 임시 프로필, 무음, Uncapped 1x, 기본 V8, 캔버스 1264×711.
 - A는 기존 `[...pending.keys()]` 복사, B는 같은 배열에 ID를 덮어쓰는 방식이다. 같은 페이지의 Pace 288 코드에 두 분기를 넣고 전환했다. CPU나 GPU 부하를 유발하는 추적과 강제 메모리 회수는 사용하지 않았다.
 - 정차 상태에서는 출발선에서 게임을 일시정지하지 않고 A B B A A B B A 순으로 전환했다. 매번 1초 후부터 30초간 `requestAnimationFrame` 진입 시각을 미리 할당한 Float64Array에 기록했다. 표본 사이의 간격은 분석에서 제외했다.
 - 정차 측정에 쓴 콜백은 주행 중에도 두 방식 모두에서 실행했다. 예열 한 번 후 B A A B B A A B 순으로 매번 재시작하고 13초 대기 후 [기존 입력](kart-pacing.md)으로 10.32초씩 주행했다. 각 회차의 입력 지연은 키 이벤트 시각부터 다음 콜백까지의 중앙값이다.

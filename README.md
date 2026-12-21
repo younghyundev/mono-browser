@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md)
 
-Mono Browser is an experimental CEF-based, single-window web game browser for macOS and Windows. It gives one game room to play, with an address bar, favorites, and frame measurements. Performance against Chrome in actual games has not yet been measured.
+Mono Browser is an experimental CEF-based, single-window web game browser for macOS and Windows. Open a game in a dedicated window, save favorites, and monitor frame timing. Performance against Chrome in actual games has not yet been measured.
 
 ## Get started
 
@@ -22,9 +22,9 @@ The browser has one window. Login or payment flows requiring a new window may be
 
 Sync is the default and keeps the browser’s normal synchronization. Uncapped attempts to remove Chromium’s frame limit and can increase power use, heat, and stutter. On macOS choose a mode under **게임 → 렌더링 모드 (재시작 후 적용)**. On Windows click **Sync** or **Uncapped** to select the next mode. Quit the app completely and reopen it to apply the choice. The previous setting remains active while a restart is pending. Select the current mode again to cancel a pending change. The setting applies to all games.
 
-The Mac-only **Sync 1x** keeps synchronization at a display scale of 1 and is recommended for reducing booster stutter in Kartweb. It may increase the wait from input to the next update. **Uncapped 1x** removes the frame limit and fixes Chromium’s display scale at 1, potentially reducing pixel work on Retina displays. Text and images may look blurry, and actual resolution depends on window size and game settings. See the [Kartweb Retina scale comparison](bench/kart-scale.md).
+The Mac-only **Sync 1x** keeps synchronization at a display scale of 1 and can help reduce stutter during boosts in the racing game we tested. It may increase the wait from input to the next update. **Uncapped 1x** removes the frame limit and fixes Chromium’s display scale at 1, potentially reducing pixel work on Retina displays. Text and images may look blurry, and actual resolution depends on window size and game settings. See the [Retina scaling test in a racing game](bench/kart-scale.md).
 
-For racing Pace modes on Mac, restart in Uncapped 1x, open kartweb.app, and click the game. Select **게임 → 레이싱 게임 (Uncapped 1x)** or use the shortcuts below. Selecting the same mode or pressing its shortcut again turns it off. Another shortcut switches modes immediately. Reloading resets it. The numbers are target animation callbacks per second. Pressing or releasing a key advances the next callback in all three modes.
+Pace currently supports one racing game site. On Mac, restart in Uncapped 1x, open the game, and click its play area. Check **게임 → 레이싱 게임 (Uncapped 1x)**. If the Pace options are enabled, you can select one there or use the shortcuts below. Selecting the same mode or pressing its shortcut again turns it off. Another shortcut switches modes immediately. Reloading resets it. The numbers are target animation callbacks per second. Pressing or releasing a key advances the next callback in all three modes.
 
 | Shortcut | Mode | When to try it |
 | --- | --- | --- |
@@ -46,9 +46,9 @@ Auto uses the top document’s canvas and browser update intervals. Its effect i
 
 On macOS, **게임 → 중간 배율 (DPR 0.85)** fixes the pixel scale at 0.85 while keeping the window size. It reduces GPU work from the default 1x while retaining more detail than the low setting. It turns off Auto and low scale. Select it again to restore the default. It resets on restart. See [GPU wait and memory at different scales with Pace 288](bench/kart-steady.md).
 
-Choose **게임 → 저배율 (DPR 0.675)** on macOS or **DPR** on Windows to fix the page’s device pixel ratio at 0.675. Select it again to restore the previous scale. It stays active across pages in the same window, resets when the app reopens, and can be enabled at launch with `--low-dpr`. Auto and DPR cannot be active together. This helps games that resize their canvas with the scale, though text and images may blur and games with fixed internal resolutions may not change. The [Kartweb single-practice measurement](bench/kart-dpr.md) used macOS Uncapped 1x with Compact off.
+Choose **게임 → 저배율 (DPR 0.675)** on macOS or **DPR** on Windows to fix the page’s device pixel ratio at 0.675. Select it again to restore the previous scale. It stays active across pages in the same window, resets when the app reopens, and can be enabled at launch with `--low-dpr`. Auto and DPR cannot be active together. This helps games that resize their canvas with the scale, though text and images may blur and games with fixed internal resolutions may not change. The [single-player practice test](bench/kart-dpr.md) used macOS Uncapped 1x with Compact off.
 
-In a normal window choose **보기 → 작은 창 (864 × 486)** on macOS or **Compact** on Windows to set the game area to 864 × 486 without restarting. Use **창 크기 복원** or **Restore** to restore the previous size and position. First exit maximized or fullscreen mode. The size lasts for the current session. Use `--compact` to start small. These dimensions are logical units before display scaling. On Retina, choose Uncapped 1x and restart for the conditions in the [Kartweb practice run](bench/kart-compact.md). Text and game controls may become small.
+In a normal window choose **보기 → 작은 창 (864 × 486)** on macOS or **Compact** on Windows to set the game area to 864 × 486 without restarting. Use **창 크기 복원** or **Restore** to restore the previous size and position. First exit maximized or fullscreen mode. The size lasts for the current session. Use `--compact` to start small. These dimensions are logical units before display scaling. On Retina, choose Uncapped 1x and restart for the conditions in the [racing game practice run](bench/kart-compact.md). Text and game controls may become small.
 
 ### HUD and experimental controls
 
@@ -71,7 +71,7 @@ Rotating asteroids are submitted in one instanced draw call with depth testing, 
 
 Average rAF/s converts the arithmetic mean interval to a rate. 1% Low converts the mean of the slowest 1% of intervals to a rate. P95 and P99 are the 95th and 99th percentile frame intervals, where shorter is more stable. The displayed long-interval count includes intervals more than 0.05 ms over a 30 Hz interval. Reports show a ratio.
 
-HUD and Orbit measure requestAnimationFrame intervals. They do not directly measure a game engine’s internal FPS, GPU completion, actual display output, or input latency. See the [Apple M4 Pro results](bench/2026-12-21.md) and [Kartweb single time-attack benchmark](bench/kartweb-2026-12-21.md). Results depend on the tested hardware, workload, and settings.
+HUD and Orbit measure requestAnimationFrame intervals. They do not directly measure a game engine’s internal FPS, GPU completion, actual display output, or input latency. See the [Apple M4 Pro results](bench/2026-12-21.md) and [single-player racing benchmark](bench/racing-2026-12-21.md). Results depend on the tested hardware, workload, and settings.
 
 ## Build and developer benchmarks
 

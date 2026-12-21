@@ -1,4 +1,4 @@
-# 카트웹 부스터 전후 렌더러 작업 추적
+# 레이싱 게임 부스터 전후 렌더러 작업 추적
 
 [기존 제출 실험](kart-submit.md)에서 관측한 약 38ms의 멈춤은 이번 8회 주행에서 재현되지 않았다. 당시의 메인 스레드 기록은 남아 있지 않아 원인은 미확정이다. Mono의 기본 동작은 유지했다.
 
@@ -20,7 +20,7 @@
 
 ## 측정 방법
 
-Apple M4 Pro, macOS, Mono Browser `1783513`, 카트웹 v39.11. Uncapped 1x와 Pace 240을 켠 임시 프로필에서 [기존의 제출 시점 실험](kart-submit.md#측정-방법)을 무음으로 반복했다. 예열 후 b1 → f1 → f2 → b2 → b3 → f3 → f4 → b4 순서로 진행했다. b는 기본, f는 Pace 콜백 묶음이 끝날 때 WebGL 2 컨텍스트에 flush를 추가한 조건이다. 회차 기호는 이번 세션에서 새로 매겼다.
+Apple M4 Pro, macOS, Mono Browser `1783513`, 테스트 게임 v39.11. Uncapped 1x와 Pace 240을 켠 임시 프로필에서 [기존의 제출 시점 실험](kart-submit.md#측정-방법)을 무음으로 반복했다. 예열 후 b1 → f1 → f2 → b2 → b3 → f3 → f4 → b4 순서로 진행했다. b는 기본, f는 Pace 콜백 묶음이 끝날 때 WebGL 2 컨텍스트에 flush를 추가한 조건이다. 회차 기호는 이번 세션에서 새로 매겼다.
 
 - 기존 추적 범주에 devtools.timeline, toplevel, v8, v8.execute, disabled-by-default-v8.gc, renderer.scheduler를 추가했다. 추적 데이터 손실 여부를 확인했다. 상세 추적은 브라우저에 추가 부하를 주므로 이전 실험과 직접적인 성능 비교에는 한계가 있다.
 - 부스터 키 입력을 처리하는 시점에 mono-boost 마크를 남겼다. 이 마크와 같은 프로세스 및 스레드인지, 스레드 이름이 CrRendererMain인지 확인한 뒤 완료 이벤트(X)만 집계했다. 페이지 콜백은 performance.now()로 측정해 마크와 약간의 시각 차이가 있을 수 있다.

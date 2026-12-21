@@ -121,7 +121,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--pace", type=Path, nargs="+", metavar="HEADER",
                       help="Compare local Pace headers on Orbit in Uncapped 1x")
-    mode.add_argument("--kart", type=Path, nargs="+", help="Summarize local Kartweb records")
+    mode.add_argument("--kart", type=Path, nargs="+", help="Summarize local racing records")
     args = parser.parse_args()
     writer = csv.writer(sys.stdout, lineterminator="\n")
     if args.pace:

@@ -2,7 +2,7 @@
 
 2026년 12월 21일 · Apple M4 Pro · macOS 26.7.4 · CEF 156.0.35 · Chromium 156.0.8078.149 · [측정값](orbit-backend.csv)
 
-## 카트웹 적용 여부
+## 레이싱 게임 적용 여부
 
 기존 WebGL 게임에는 기본 ANGLE Metal 경로를 유지한다. [ANGLE의 실험 가이드](https://chromium.googlesource.com/angle/angle.git/+/HEAD/doc/WebGLOnWebGPU.md)에 따라 임시 프로필에서만 `--enable-features=WebGLOnWebGPU`를 요청했다. 이 기능은 ANGLE을 통해 WebGL 호출을 WebGPU로 변환하는 경로다.
 
@@ -12,7 +12,7 @@
 
 ## 직접 호출 벤치마크
 
-아래 값은 Orbit에 별도로 작성한 WebGPU 렌더러와 기존 WebGL 2 렌더러의 작업 시간이다. WebGL 변환 성능이나 카트웹 FPS를 측정한 값으로 사용할 수 없다.
+아래 값은 Orbit에 별도로 작성한 WebGPU 렌더러와 기존 WebGL 2 렌더러의 작업 시간이다. WebGL 변환 성능이나 레이싱 게임 FPS를 측정한 값으로 사용할 수 없다.
 
 | 장면 | 인스턴스 | WebGL 2 | WebGPU 직접 호출 | 시간 변화 |
 |---|---:|---:|---:|---:|

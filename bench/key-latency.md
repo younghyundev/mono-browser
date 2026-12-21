@@ -1,8 +1,8 @@
 # Sync 1x 입력 지연 분석
 
-[카트웹 회차별 CSV](kart-key.csv) · [Orbit 설정별 CSV](orbit-key.csv)
+[레이싱 게임 회차별 CSV](kart-key.csv) · [Orbit 설정별 CSV](orbit-key.csv)
 
-## 카트웹 싱글 연습
+## 레이싱 게임 싱글 연습
 
 Apple M4 Pro, macOS 26.7.4, Chromium 156, Sync 1x에서 빌리지 고가의 질주 연습 타임어택을 무음으로 측정했다. 게임 영역은 1280×717, 첫 캔버스는 1264×711이었다. Auto와 고정 저배율을 끄고 가려진 창의 백그라운드 제한을 해제했다.
 
@@ -32,4 +32,4 @@ Orbit에서 WebGL 1280×720 장면을 계속 그리며 1초 예열 후 20~45ms �
 
 최종 빌드에서 누름 960건을 측정했다. 두 회차의 전체 대기 중앙값은 sync 6.5 / 6.2ms, urgent 6.2 / 6.65ms, defer 6.2 / 7.0ms, both 6.8 / 7.05ms였다. 반복해서 기본 설정보다 빨랐던 조합은 없었다.
 
-가상 환경에 websocket-client를 설치하고 빌드한 뒤 `python bench/input_latency.py`로 Orbit 실험을 실행한다. 로컬 카트웹 기록은 `python bench/input_latency.py --kart bench/runs/key-20261221/*.json`으로 집계한다.
+가상 환경에 websocket-client를 설치하고 빌드한 뒤 `python bench/input_latency.py`로 Orbit 실험을 실행한다. 로컬 레이싱 게임 기록은 `python bench/input_latency.py --kart bench/runs/key-20261221/*.json`으로 집계한다.

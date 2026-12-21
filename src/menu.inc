@@ -72,7 +72,7 @@
   add(game, @"자동 배율", mono::AutoDensity, @"");
   [game addItem:[NSMenuItem separatorItem]];
   NSMenu* racing = menu(game, @"레이싱 게임 (Uncapped 1x)");
-  game.itemArray.lastObject.toolTip = @"현재 kartweb.app에서만 사용할 수 있습니다.";
+  game.itemArray.lastObject.toolTip = @"지원하는 레이싱 게임 사이트에서만 Pace를 켤 수 있습니다.";
   add(racing, @"Pace 120 (⇧F7)", mono::Pace120, @"");
   add(racing, @"Pace 240 (⇧F8)", mono::Pace240, @"");
   add(racing, @"Pace 288 (실험 · ⇧F9)", mono::Pace288, @"");

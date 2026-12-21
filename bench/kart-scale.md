@@ -1,4 +1,4 @@
-# 카트웹 싱글 연습에서 Retina 배율 비교
+# 레이싱 게임 싱글 연습에서 Retina 배율 비교
 
 [주행별 기록](kart-scale.csv) · [이전 GPU 대기 측정](kart-boost.md)
 

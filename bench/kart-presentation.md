@@ -15,7 +15,7 @@
 
 ## 측정 방법
 
-Apple M4 Pro, macOS, Mono Browser 0a41d8a, 카트웹 v39.11. 무음 임시 프로필에서 Uncapped 1x, 기본 V8, 1264×711 캔버스로 빌리지 고가의 질주 싱글 연습을 반복했다. 예열 후 a1 → b1 → b2 → a2 → a3 → b3 → c1 → c2 → c3 순서로 진행했다. a는 Pace 240, b는 288, c는 120이다. 120은 나중에 추가해 순서와 예열의 영향을 분리할 수 없다.
+Apple M4 Pro, macOS, Mono Browser 0a41d8a, 테스트 게임 v39.11. 무음 임시 프로필에서 Uncapped 1x, 기본 V8, 1264×711 캔버스로 빌리지 고가의 질주 싱글 연습을 반복했다. 예열 후 a1 → b1 → b2 → a2 → a3 → b3 → c1 → c2 → c3 순서로 진행했다. a는 Pace 240, b는 288, c는 120이다. 120은 나중에 추가해 순서와 예열의 영향을 분리할 수 없다.
 
 - [같은 조작](kart-pacing.md)으로 가속 9.1초 뒤부터 Chromium 추적 범주 `-*,cc,disabled-by-default-devtools.timeline.frame,blink.user_timing`을 켰다. 부스터 키다운 마커를 기준으로 0ms 이상 620ms 미만에 표시 피드백이 기록된 프레임을 집계했다. 추적 자체가 부하를 줄 수 있다.
 - 마커와 같은 프로세스의 DrawFrame 스레드에서 PipelineReporter 시작과 끝 사이의 로컬 ID로 단계를 연결했다. ID는 다음 기록에서 재사용될 수 있다. STATE_PRESENTED_ALL만 남기고 제출, 교체 종료, 표시 피드백 시각이 모두 같은 튜플은 한 번만 센다.

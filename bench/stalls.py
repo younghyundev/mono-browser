@@ -1,4 +1,4 @@
-"""Correlate long Kartweb rAF gaps with renderer-main trace intervals."""
+"""Correlate long in-game rAF gaps with renderer-main trace intervals."""
 import argparse
 import csv
 import json

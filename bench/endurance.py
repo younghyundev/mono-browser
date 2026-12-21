@@ -1,4 +1,4 @@
-"""Report repeated Kartweb drives, separating active and restart intervals."""
+"""Report repeated racing sessions, separating active and restart intervals."""
 import argparse
 import csv
 import json

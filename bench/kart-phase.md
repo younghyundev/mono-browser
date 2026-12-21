@@ -19,7 +19,7 @@
 
 ## 측정 조건과 재현
 
-2026년 12월 21일, Apple M4 Pro, macOS, Mono Browser `1bd5471`, 카트웹 v39.11에서 음소거한 임시 프로필로 [빌리지 고가의 질주 싱글 연습](kart-signed.md#측정-조건)을 진행했다. Uncapped 1x에 Pace 240을 적용하고 한 번 예열했다. 기존 설정 b와 실험 설정 p를 b1 → p1 → p2 → b2 → b3 → p3 순서로 비교했다.
+2026년 12월 21일, Apple M4 Pro, macOS, Mono Browser `1bd5471`, 테스트 게임 v39.11에서 음소거한 임시 프로필로 [빌리지 고가의 질주 싱글 연습](kart-signed.md#측정-조건)을 진행했다. Uncapped 1x에 Pace 240을 적용하고 한 번 예열했다. 기존 설정 b와 실험 설정 p를 b1 → p1 → p2 → b2 → b3 → p3 순서로 비교했다.
 
 - [페이싱 코드](../src/kart_pacing.h)의 다음 목표 시각은 이전 목표에 한 주기를 더한 값과 현재 시각에 주기의 일부를 더한 값 중 늦은 쪽이다. 실험용 스크립트에서 이 비율만 75%에서 85%로 바꿨다. 240Hz에서 각각 약 3.13ms와 3.54ms다. 키 입력 시 목표를 앞당기는 기존 1.5ms 규칙은 유지했다.
 - 가속 시작 8.8초 후 추적을 시작했다. 9.7초에 보낸 부스터 입력의 리스너에서 `performance.mark('mono-boost')`를 기록하고 이후 620ms를 집계했다. 추적 범주는 `-*,gpu,disabled-by-default-devtools.timeline.frame,blink.user_timing`이다. 추적 자체가 성능에 영향을 줄 수 있다.

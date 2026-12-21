@@ -1,4 +1,4 @@
-"""Compare renderer-main GC activity, rAF gaps and memory in Kartweb drives."""
+"""Compare renderer-main GC activity, rAF gaps and memory in racing sessions."""
 import argparse
 import csv
 import json

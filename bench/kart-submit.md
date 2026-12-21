@@ -1,4 +1,4 @@
-# 카트웹 Pace 240에서 WebGL 명령 제출 시점 비교
+# 레이싱 게임 Pace 240에서 WebGL 명령 제출 시점 비교
 
 기본 동작을 유지했다. 매 콜백 묶음 뒤 gl.flush()를 추가하면 GPU 명령 최장 대기의 중앙값이 0.128ms 줄었지만, 렌더러의 최장 프레임 제출 간격은 세 쌍 중 두 쌍에서 늘었다. 키 누름부터 다음 콜백까지의 중앙값은 같았다.
 
@@ -17,7 +17,7 @@
 
 ## 측정 방법
 
-Apple M4 Pro, macOS, Mono Browser `765d78a`, 카트웹 v39.11. 음소거한 임시 프로필로 Uncapped 1x에서 Pace 240을 켰다. 빌리지 고가의 질주 싱글 연습 타임어택을 한 번 예열하고 [이전과 같은 조작](kart-pacing.md#측정-방법)으로 b1 → f1 → f2 → b2 → b3 → f3 순서로 반복했다.
+Apple M4 Pro, macOS, Mono Browser `765d78a`, 테스트 게임 v39.11. 음소거한 임시 프로필로 Uncapped 1x에서 Pace 240을 켰다. 빌리지 고가의 질주 싱글 연습 타임어택을 한 번 예열하고 [이전과 같은 조작](kart-pacing.md#측정-방법)으로 b1 → f1 → f2 → b2 → b3 → f3 순서로 반복했다.
 
 - 기본 조건 b는 게임의 WebGL 명령 제출 동작을 유지했다. 실험 조건 f는 이미 연결된 1264×711 WebGL 2 컨텍스트에서 Pace 콜백 묶음이 끝날 때마다 `gl.flush()`를 한 번 더 호출했다. 완료를 기다리는 `gl.finish()`는 사용하지 않았다. flush_calls는 가속 전부터 캡처 직후까지 추가한 호출 수다. [이전 GPU 채널 설정 실험](kart-gpu.md)과 변경 위치가 다르다.
 - 가속 8.8초 후부터 Chromium 추적 범주 `-*,gpu,cc,viz,disabled-by-default-devtools.timeline.frame,blink.user_timing`을 기록했다. 부스터 입력 시 페이지의 mono-boost 마크를 기준으로 이후 620ms를 집계했다. 직선 콜백과 키 입력은 [기존 분석](kart-phase.md)과 같은 방식으로 측정했다. 추적 자체가 성능에 영향을 줄 수 있다.

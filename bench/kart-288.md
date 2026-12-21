@@ -1,6 +1,6 @@
-# 카트웹 Pace 288 실험
+# 레이싱 게임 Pace 288 실험
 
-2026년 12월 21일 · M4 Pro · macOS · Mono Browser 867c40c · 카트웹 v39.11
+2026년 12월 21일 · M4 Pro · macOS · Mono Browser 867c40c · 테스트 게임 v39.11
 
 ## 결과
 

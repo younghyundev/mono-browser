@@ -1,4 +1,4 @@
-"""Compare command waits and DrawFrame timing during the Kartweb boost."""
+"""Compare command waits and DrawFrame timing during the boost."""
 import argparse
 import csv
 import json
