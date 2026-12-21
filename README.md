@@ -74,7 +74,7 @@ macOS에서는 게임 → 렌더링 모드에서 원하는 모드를 바로 선�
 | Shift+F8 | Pace 240 | 부스터 구간에서 더 짧은 프레임 간격을 원할 때 |
 | Shift+F9 | Pace 288 (실험) | [드리프트 구간의 콜백 간격](bench/kart-288.md)을 더 줄이고 싶을 때 |
 
-키를 누르거나 떼면 세 모드 모두 다음 콜백을 앞당깁니다. 숫자는 초당 애니메이션 콜백 목표입니다. [합성 횟수와 GPU 측정](bench/kart-load.md) · [입력 지연과 조절 방식](bench/kart-pacing.md) · [macOS 싱글 주행 비교](bench/kart-signed.md) · [12회 반복 주행과 메모리](bench/kart-endurance.md)
+키를 누르거나 떼면 세 모드 모두 다음 콜백을 앞당깁니다. 숫자는 초당 애니메이션 콜백 목표입니다. [합성 횟수와 GPU 측정](bench/kart-load.md) · [입력 지연과 조절 방식](bench/kart-pacing.md) · [macOS 싱글 주행 비교](bench/kart-signed.md) · [12회 반복 주행과 메모리](bench/kart-endurance.md) · [Pace 콜백 목록 재사용 실험](bench/kart-batch.md)
 
 macOS에서 게임을 일시정지한 뒤 **게임 → 메모리 회수 요청 (일시정지 권장)** 을 누르면 현재 웹페이지에 가비지 컬렉션을 한 번 요청합니다. 게임이 자동으로 일시정지되지는 않습니다. [싱글 연습 측정](bench/kart-resident.md)에서 약 106ms 동안 화면 갱신 콜백이 끊겼고 메모리 절감 효과는 시간이 지나며 줄었습니다. 주행 중에는 사용을 피하세요.
 

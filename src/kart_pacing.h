@@ -9,6 +9,11 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired) => {
     const raf = window.requestAnimationFrame;
     const cancel = window.cancelAnimationFrame;
     const pending = new Map();
+    const batch = [];
+    let count = 0;
+    function remember(_, id) {
+      batch[count++] = id;
+    }
     let period = 0, inputSpacing = 1.5;
     let last = -Infinity, enabled = false, queued = false, deadline = 0, serial = 0xffffffff;
 
@@ -56,7 +61,10 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired) => {
       deadline = Math.max(deadline + period, now + period * .75);
       queued = false;
       // Callbacks added during this batch belong to the next frame.
-      for (const id of [...pending.keys()]) {
+      count = 0;
+      pending.forEach(remember);
+      for (let i = 0; i < count; ++i) {
+        const id = batch[i];
         const fn = pending.get(id);
         if (!fn) continue;
         pending.delete(id);

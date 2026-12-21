@@ -216,3 +216,25 @@ pagehide();
 assert.equal(window.requestAnimationFrame, native.requestAnimationFrame);
 setPace(120, false);
 assert.equal(listeners.size, 0);
+
+// A large snapshot must not leak callbacks into the next, smaller one.
+// Cancel inside the batch and queue a replacement for the following tick.
+setPace(288, true);
+const events = [];
+const ids = [];
+for (let i = 0; i < 128; i++) {
+  ids.push(request(() => {
+    events.push(i);
+    if (i === 0) {
+      window.cancelAnimationFrame(ids[127]);
+      request(() => events.push('next'));
+    }
+  }));
+}
+tick(600);
+assert.deepEqual(events, Array.from({length: 127}, (_, i) => i));
+tick(604);
+assert.equal(events.length, 128);
+assert.equal(events.at(-1), 'next');
+assert.equal(queue.size, 0);
+pagehide();
