@@ -10,6 +10,22 @@ import sys
 from boost import WINDOWS, segment
 
 
+def release_metrics(trace):
+    # The final accelerator release follows the screenshot. Its callback
+    # can land outside the trace. Compare only the four earlier releases.
+    releases = trace["releases"]
+    if len(releases) not in (4, 5):
+        raise ValueError("Expected four in-run releases and an optional final release")
+    up = releases[:4]
+    down = trace["latency"]
+    for row in down + up:
+        if len(row) != 2 or not all(math.isfinite(x) for x in row) or not 0 <= row[0] <= row[1]:
+            raise ValueError("Invalid input timing")
+    return [median(total for _, total in up),
+            median(total - dispatch for dispatch, total in down),
+            median(total - dispatch for dispatch, total in up)]
+
+
 def metrics(trace):
     times = trace["frames"]
     straight, _ = segment(times, *WINDOWS["straight"])
@@ -32,10 +48,16 @@ def metrics(trace):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs="+", type=Path)
+    parser.add_argument("--releases", action="store_true",
+                        help="Include release latency and listener-to-callback waits")
     args = parser.parse_args()
     writer = csv.writer(sys.stdout, lineterminator="\n")
+    extra = ["keyup_to_raf_ms", "keydown_wait_ms", "keyup_wait_ms"] if args.releases else []
     writer.writerow(["run", "straight_raf_hz", "boost_raf_hz", "boost_low_1pct_hz",
-                     "boost_peak_ms", "over_8_33ms", "over_16_67ms", "key_to_raf_ms"])
+                     "boost_peak_ms", "over_8_33ms", "over_16_67ms", "key_to_raf_ms", *extra])
     for run in args.runs:
-        values = metrics(json.loads(run.read_text()))
+        trace = json.loads(run.read_text())
+        values = metrics(trace)
+        if args.releases:
+            values.extend(release_metrics(trace))
         writer.writerow([run.stem, *(round(value, 2) for value in values)])

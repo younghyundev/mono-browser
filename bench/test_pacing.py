@@ -1,6 +1,6 @@
 import unittest
 
-from pacing import metrics
+from pacing import metrics, release_metrics
 
 
 class PacingTests(unittest.TestCase):
@@ -21,3 +21,15 @@ class PacingTests(unittest.TestCase):
         self.trace["latency"].pop()
         with self.assertRaises(ValueError):
             metrics(self.trace)
+
+    def test_final_accelerator_release_is_optional(self):
+        self.trace["releases"] = [[1, 3], [1, 4], [1, 5], [1, 6]]
+        self.assertEqual(release_metrics(self.trace), [4.5, 2, 3.5])
+        self.trace["releases"].append([2, 50])
+        self.assertEqual(release_metrics(self.trace), [4.5, 2, 3.5])
+
+    def test_invalid_release_trace(self):
+        for data in ([[1, 3]] * 3, [[2, 1]] * 4, [[1, float("nan")]] * 4):
+            self.trace["releases"] = data
+            with self.assertRaises(ValueError):
+                release_metrics(self.trace)
