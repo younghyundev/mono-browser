@@ -53,17 +53,25 @@ def summarize(rows):
     return [*(median(col) for col in zip(*rows)), totals[math.ceil(.95 * len(rows)) - 1]]
 
 
-def measure(config, count=120, seed=42):
+def measure(config, count=120, seed=42, *, pacing=None):
     from check_render import orbit_session
     from run import APPS
     rng = random.Random(seed)
-    with orbit_session("Mono", APPS["Mono"], sync_one_x=True, switches=CONFIGS[config]) as call:
+    with orbit_session("Mono", APPS["Mono"], one_x=pacing is not None,
+                       sync_one_x=pacing is None, switches=CONFIGS[config]) as call:
         def js(expression):
             res = call("Runtime.evaluate", expression=expression, returnByValue=True)
             if "exceptionDetails" in res:
                 raise RuntimeError(res["exceptionDetails"]["text"])
             return res["result"].get("value")
 
+        if pacing is not None:
+            # Exercise the exact scheduler in the local Orbit document only.
+            script = pacing.read_text().split('R"PACE(')[1].split(')PACE"')[0]
+            js(script.replace("location.origin !== 'https://kartweb.app'",
+                              "location.protocol !== 'data:'"))
+            if not js("requestAnimationFrame.name === 'request'"):
+                raise RuntimeError("Orbit pacing was not installed")
         js(SCENE)
         time.sleep(1)
         for _ in range(count):
@@ -107,10 +115,21 @@ def orbit_report(writer):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kart", type=Path, nargs="+", help="Summarize local Kartweb records")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--pace", type=Path, nargs="+", metavar="HEADER",
+                      help="Compare local Pace headers on Orbit in Uncapped 1x")
+    mode.add_argument("--kart", type=Path, nargs="+", help="Summarize local Kartweb records")
     args = parser.parse_args()
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    if args.kart:
+    if args.pace:
+        writer.writerow(["pair", "header", "raf_hz", "dispatch_ms", "listener_to_raf_ms",
+                         "key_to_raf_ms", "p95_key_to_raf_ms"])
+        for pair in range(1, 4):
+            for header in args.pace if pair % 2 else reversed(args.pace):
+                row = measure("sync", 100, 42 + pair, pacing=header)
+                writer.writerow([pair, header.name, *(round(x, 3) for x in row)])
+                sys.stdout.flush()
+    elif args.kart:
         kart_report(args.kart, writer)
     else:
         orbit_report(writer)

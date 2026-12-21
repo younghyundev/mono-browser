@@ -1,0 +1,7 @@
+pair,header,raf_hz,dispatch_ms,listener_to_raf_ms,key_to_raf_ms,p95_key_to_raf_ms
+1,before.h,52.6,0.8,10.1,10.9,19.7
+1,kart_pacing.h,251.243,0.8,0.1,1.0,1.8
+2,kart_pacing.h,251.743,0.9,0.1,1.05,1.8
+2,before.h,53.03,0.8,10.2,10.9,19.7
+3,before.h,52.611,0.8,8.85,9.7,19.2
+3,kart_pacing.h,252.836,0.9,0.1,1.0,1.7

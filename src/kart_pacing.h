@@ -12,6 +12,19 @@ constexpr char kToggleKartPacing[] = R"PACE((() => {
     const period = 1000 / 240;
     let last = -Infinity, enabled = false, queued = false, deadline = 0, serial = 0xffffffff;
 
+    let skipped = false, stalls = 0, delayed = false, timer = null;
+
+    function wake() {
+      timer = null;
+      raf.call(window, step);
+    }
+
+    function schedule() {
+      const wait = deadline - performance.now();
+      if (delayed && wait >= 1) timer = setTimeout(wake, wait);
+      else wake();
+    }
+
     // Let the next native tick serve a driving input, leaving some space
     // between batches even if several keys change in quick succession.
     function prioritize(event) {
@@ -19,13 +32,25 @@ constexpr char kToggleKartPacing[] = R"PACE((() => {
           event.target?.isContentEditable ||
           event.target?.matches?.('input, textarea, select')) return;
       deadline = Math.min(deadline, last + 1.5);
+      if (timer !== null) {
+        clearTimeout(timer);
+        schedule();
+      }
     }
 
     function step(t) {
       const now = performance.now();
-      if (pending.size && enabled && now < deadline) {
+      if (pending.size && enabled && !delayed && now < deadline) {
+        skipped = true;
         raf.call(window, step);
         return;
+      }
+      // On some scenes a tick without drawing is followed by a long wait.
+      // After three such cycles, defer the request and use its first tick.
+      if (!delayed) {
+        stalls = skipped && !document.hidden && now - last > 3 * period ? stalls + 1 : 0;
+        delayed = stalls >= 3;
+        skipped = false;
       }
       last = now;
       deadline = Math.max(deadline + period, now + period * .75);
@@ -45,7 +70,7 @@ constexpr char kToggleKartPacing[] = R"PACE((() => {
       if (!enabled) return raf.call(window, fn);
       if (typeof fn !== 'function') throw new TypeError('Expected a frame callback');
       if (!queued) {
-        raf.call(window, step);
+        schedule();
         queued = true;
       }
       // Use the upper half of the unsigned ID space for synthetic handles.
@@ -63,6 +88,12 @@ constexpr char kToggleKartPacing[] = R"PACE((() => {
       enabled = !enabled;
       deadline = 0;
       last = -Infinity;
+      skipped = delayed = false;
+      stalls = 0;
+      if (timer !== null) {
+        clearTimeout(timer);
+        wake();
+      }
       for (const type of ['keydown', 'keyup']) {
         if (enabled) window.addEventListener(type, prioritize, true);
         else window.removeEventListener(type, prioritize, true);

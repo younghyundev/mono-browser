@@ -100,3 +100,45 @@ assert.equal(calls.at(-1), 108);
 toggle();
 assert.equal(listeners.size, 0);
 assert.equal(queue.size, 0);
+
+// A visible scene repeatedly skips an early tick, then waits ~18 ms.
+const timers = new Map();
+context.setTimeout = (fn, ms) => {
+  if (ms === 1500) return; // Ignore the notification lifetime.
+  timers.set(++id, fn);
+  return id;
+};
+context.clearTimeout = token => timers.delete(token);
+toggle();
+request(sample);
+tick(200);
+for (const t of [200, 218, 236]) {
+  request(sample);
+  assert.equal(queue.size, 1);
+  tick(t + 1);
+  assert.equal(calls.at(-1), t);
+  tick(t + 18);
+}
+request(sample);
+assert.equal(queue.size, 0);
+assert.equal(timers.size, 1);
+const [tokenId, wake] = timers.entries().next().value;
+timers.delete(tokenId);
+clock = 257;
+wake();
+tick(258);
+assert.equal(calls.at(-1), 258);
+request(sample);
+clock = 260;
+listeners.get('keydown')({isTrusted:true});
+assert.equal(timers.size, 0);
+tick(261);
+assert.equal(calls.at(-1), 261);
+request(sample);
+assert.equal(timers.size, 1);
+toggle();
+assert.equal(timers.size, 0);
+tick(262);
+assert.equal(calls.at(-1), 262);
+assert.equal(queue.size, 0);
+assert.equal(window.cancelAnimationFrame, native.cancelAnimationFrame);
