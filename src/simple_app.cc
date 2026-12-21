@@ -205,7 +205,7 @@ std::string Home() {
     <div><b>게임 화면</b><p><kbd>F11</kbd> 전체 화면 전환 · <kbd>HUD</kbd> 프레임 간격</p></div>
     </aside><p><kbd>Sync</kbd>는 화면 주사율에 맞춰 동작합니다. 상단 모드 버튼을 눌러
     <kbd>Uncapped</kbd>를 선택하고 앱을 종료한 뒤 다시 열면 프레임 제한 해제를 시도합니다.
-    전력 소모와 발열이 늘어날 수 있습니다. 카트웹에서 부스터 사용 중 끊김이 생기면 Sync를 권장합니다.</p>)HTML";
+    전력 소모와 발열이 늘어날 수 있습니다. 레이싱 게임에서 부스터 사용 중 끊김이 생기면 Sync를 권장합니다.</p>)HTML";
 #endif
 #if defined(OS_MAC)
   html += R"HTML(<p>Retina에서 프레임 제한을 풀고 렌더링 부담을 줄이려면 <kbd>Uncapped 1x</kbd>를 선택하세요.

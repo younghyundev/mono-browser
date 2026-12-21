@@ -65,9 +65,10 @@
   add(game, @"저배율 (DPR 0.675)", mono::Density, @"");
   add(game, @"자동 배율", mono::AutoDensity, @"");
   [game addItem:[NSMenuItem separatorItem]];
-  NSMenu* kart = menu(game, @"카트웹 (Uncapped 1x)");
-  add(kart, @"Pace 120 (⇧F7)", mono::Pace120, @"");
-  add(kart, @"Pace 240 (⇧F8)", mono::Pace240, @"");
-  add(kart, @"Pace 288 (실험 · ⇧F9)", mono::Pace288, @"");
+  NSMenu* racing = menu(game, @"레이싱 게임 (Uncapped 1x)");
+  game.itemArray.lastObject.toolTip = @"현재 kartweb.app에서만 사용할 수 있습니다.";
+  add(racing, @"Pace 120 (⇧F7)", mono::Pace120, @"");
+  add(racing, @"Pace 240 (⇧F8)", mono::Pace240, @"");
+  add(racing, @"Pace 288 (실험 · ⇧F9)", mono::Pace288, @"");
   add(game, @"Orbit 벤치마크", mono::Benchmark, @"");
   NSApp.mainMenu = bar;
