@@ -80,7 +80,47 @@ def check_density(call):
         raise RuntimeError("Click coordinates changed or HUD blocked input")
 
 
-def check(name, exe, *, one_x=False, compact=False, low_dpr=False):
+def check_auto(call):
+    # A moving canvas keeps Chromium from throttling an idle document.
+    call("Page.navigate", url="data:text/html,<title>Density</title><canvas></canvas>")
+    for _ in range(50):
+        time.sleep(.1)
+        if call("Runtime.evaluate", expression="document.title")["result"].get("value") == "Density":
+            break
+    else:
+        raise RuntimeError("Test scene failed to load")
+    result = call("Runtime.evaluate", awaitPromise=True, returnByValue=True, expression="""
+      new Promise(resolve => {
+        const canvas = document.querySelector('canvas');
+        const ctx = canvas.getContext('2d'), history = [];
+        const start = performance.now(), size = [innerWidth, innerHeight];
+        function resize() {
+          canvas.width = Math.round(640 * devicePixelRatio);
+          canvas.height = Math.round(480 * devicePixelRatio);
+        }
+        addEventListener('resize', resize);
+        resize();
+        function draw(t) {
+          if (innerWidth !== size[0] || innerHeight !== size[1]) return resolve('layout changed');
+          if (canvas.width !== history.at(-1)) history.push(canvas.width);
+          ctx.fillStyle = 'rgb(0,0,' + Math.floor(t % 255) + ')';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          if (t - start < 4000) {
+            const end = performance.now() + 26;
+            while (performance.now() < end) {}
+          }
+          if (t - start > 20000 || history.length >= 5) return resolve(history);
+          requestAnimationFrame(draw);
+        }
+        requestAnimationFrame(draw);
+      })""")
+    sizes = result["result"].get("value")
+    if sizes != [640, 544, 432, 544, 640]:
+        raise RuntimeError(f"Unexpected canvas widths {sizes}")
+    print("Automatic density and canvas resize passed", sizes)
+
+
+def check(name, exe, *, one_x=False, compact=False, low_dpr=False, auto_dpr=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -90,6 +130,8 @@ def check(name, exe, *, one_x=False, compact=False, low_dpr=False):
                 "--disable-background-timer-throttling", f"--remote-debugging-port={port}"]
         if name == "Mono":
             args.append("--orbit")
+            if auto_dpr:
+                args.append("--auto-dpr")
             if low_dpr:
                 args.append("--low-dpr")
             if compact:
@@ -122,19 +164,21 @@ def check(name, exe, *, one_x=False, compact=False, low_dpr=False):
                         return response["result"]
             if low_dpr:
                 check_density(call)
-            elif one_x:
+            elif one_x and not auto_dpr:
                 scale = call("Runtime.evaluate", expression="devicePixelRatio")["result"]["value"]
                 if scale != 1:
                     raise RuntimeError(f"Expected 1x before emulation, got {scale}")
-            if not compact and not low_dpr:
+            if not compact and not low_dpr and not auto_dpr:
                 call("Emulation.setDeviceMetricsOverride",width=960,height=640,deviceScaleFactor=1,mobile=False)
             time.sleep(1)
             result = call("Runtime.evaluate", expression=CHECK, returnByValue=True)
+            if auto_dpr:
+                check_auto(call)
             ws.close()
             if "exceptionDetails" in result:
                 raise RuntimeError(result["exceptionDetails"]["text"])
             data = result["result"]["value"]
-            expected = [864, 486] if compact else [1280, 717] if low_dpr else [960, 640]
+            expected = [864, 486] if compact else [1280, 717] if low_dpr or auto_dpr else [960, 640]
             if data["size"] != expected:
                 raise RuntimeError(f"Unexpected viewport {data['size']}")
             return data
@@ -152,10 +196,13 @@ if __name__ == "__main__":
                         help="Check saved Uncapped 1x and Orbit WebGL output on macOS")
     parser.add_argument("--compact", action="store_true",
                         help="Check native compact viewport without DevTools emulation")
-    parser.add_argument("--low-dpr", action="store_true",
+    density = parser.add_mutually_exclusive_group()
+    density.add_argument("--auto-dpr", action="store_true",
+                         help="Verify adaptive canvas resizing under load and recovery")
+    density.add_argument("--low-dpr", action="store_true",
                         help="Verify reduced pixel density, pointer coordinates and HUD on macOS")
     options = parser.parse_args()
-    if options.one_x or options.compact or options.low_dpr:
+    if any(vars(options).values()):
         data = check("Mono", APPS["Mono"], **vars(options))
         print("Viewport and WebGL passed", data["size"], [r["lit"] for r in data["rows"]])
         raise SystemExit

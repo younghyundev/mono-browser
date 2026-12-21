@@ -5,6 +5,8 @@
 #include "include/cef_parser.h"
 #include "include/cef_command_line.h"
 #include "tests/cefsimple/orbit.h"
+#include "tests/cefsimple/adaptive_density.h"
+#include "include/cef_devtools_message_observer.h"
 #include <cstdlib>
 #include "include/cef_path_util.h"
 #include "include/views/cef_browser_view.h"
@@ -12,12 +14,13 @@
 #include "include/views/cef_label_button.h"
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_window.h"
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <set>
 
 namespace {
-enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter, Benchmark, Audio, Focus, Mode, Compact, Density, Toolbar };
+enum Control { Library = 101, Back, Reload, Address, Open, Save, Meter, Benchmark, Audio, Focus, Mode, Compact, Density, AutoDensity, Toolbar };
 constexpr auto kPaper = 0xfff7f6f2;
 constexpr auto kInk = 0xff242620;
 
@@ -167,9 +170,110 @@ std::string Home() {
          CefBase64Encode(html.data(), html.size()).ToString();
 }
 
+class DensityController : public CefDevToolsMessageObserver {
+ public:
+  enum Mode { Native, Fixed, Automatic };
+  Mode mode() const { return mode_; }
+
+  void Set(CefRefPtr<CefBrowser> browser, Mode mode) {
+    pending_ = 0;
+    policy_ = {};
+    mode_ = mode;
+    Apply(browser);
+    if (mode_ == Automatic) Sample(browser);
+  }
+
+  void Pause() { pending_ = 0; }
+
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int id,
+                              bool success, const void* data, size_t size) override {
+    if (!pending_ || id != pending_ || mode_ != Automatic) return;
+    pending_ = 0;
+    // Page scripts can replace timing APIs. Never let an immediate result
+    // trigger an unbounded stream of evaluations.
+    if (success && std::chrono::steady_clock::now() - started_ <
+                       std::chrono::milliseconds(350)) {
+      Set(browser, Native);
+      return;
+    }
+    auto value = success ? CefParseJSON(data, size, JSON_PARSER_RFC) : nullptr;
+    auto result = value && value->GetType() == VTYPE_DICTIONARY
+                      ? value->GetDictionary()->GetDictionary("result") : nullptr;
+    if (!result || result->GetType("value") != VTYPE_INT) {
+      // A navigation can invalidate the execution context. OnLoadEnd restarts sampling.
+      if (!browser->IsLoading()) Set(browser, Native);
+      return;
+    }
+    if (policy_.Observe(result->GetInt("value"))) Apply(browser);
+    if (mode_ == Automatic) Sample(browser);
+  }
+
+ private:
+  void Sample(CefRefPtr<CefBrowser> browser) {
+    auto params = CefDictionaryValue::Create();
+    params->SetString("expression", kSampleFrames);
+    params->SetBool("awaitPromise", true);
+    params->SetBool("returnByValue", true);
+    params->SetBool("silent", true);
+    started_ = std::chrono::steady_clock::now();
+    pending_ = browser->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
+    if (!pending_) Set(browser, Native);
+  }
+
+  void Apply(CefRefPtr<CefBrowser> browser) {
+    auto params = CefDictionaryValue::Create();
+    if (mode_ != Native) {
+      // Zero dimensions leave layout and input coordinates tied to the native view.
+      params->SetInt("width", 0);
+      params->SetInt("height", 0);
+      params->SetDouble("deviceScaleFactor", mode_ == Fixed ? 0.675 : policy_.ratio());
+      params->SetBool("mobile", false);
+    }
+    const char* method = mode_ == Native ? "Emulation.clearDeviceMetricsOverride"
+                                         : "Emulation.setDeviceMetricsOverride";
+    const bool sent = browser->GetHost()->ExecuteDevToolsMethod(0, method, params) != 0;
+    if (!sent) {
+      mode_ = Native;
+    } else {
+      // A DPR-only change need not fire resize. Some games allocate their
+      // canvas backing buffers exclusively from a window resize handler.
+      auto frame = browser->GetMainFrame();
+      if (frame && frame->IsValid())
+        frame->ExecuteJavaScript(
+            "requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))",
+            "", 1);
+    }
+    auto view = CefBrowserView::GetForBrowser(browser);
+    auto window = view ? view->GetWindow() : nullptr;
+    if (!window) return;
+    auto fixed = window->GetViewForID(Density)->AsButton()->AsLabelButton();
+    auto automatic = window->GetViewForID(AutoDensity)->AsButton()->AsLabelButton();
+    fixed->SetText(!sent ? "Error" : mode_ == Fixed ? "0.675x" : "DPR");
+    const char* labels[] = {"A 1x", "A .85", "A .675"};
+    automatic->SetText(mode_ == Automatic ? labels[policy_.level()] : "Auto");
+    automatic->SetBackgroundColor(mode_ == Automatic ? 0xffdce8cf : kPaper);
+    window->Layout();
+  }
+
+  std::chrono::steady_clock::time_point started_;
+  AdaptiveDensity policy_;
+  Mode mode_ = Native;
+  int pending_ = 0;
+  IMPLEMENT_REFCOUNTING(DensityController);
+};
+
 class GameClient : public SimpleHandler {
  public:
-  GameClient() : SimpleHandler(true) {}
+  explicit GameClient(CefRefPtr<DensityController> density)
+      : SimpleHandler(true), density_(density) {}
+  void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                   TransitionType) override {
+    if (frame->IsMain()) density_->Pause();
+  }
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int) override {
+    if (frame->IsMain() && density_->mode() == DensityController::Automatic)
+      density_->Set(browser, DensityController::Automatic);
+  }
   bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t,
                         const CefString& message, const CefString&, int) override {
     if (!std::getenv("MONO_TEST_PROFILE")) return false;
@@ -207,6 +311,8 @@ class GameClient : public SimpleHandler {
                      CefRefPtr<CefDictionaryValue>&, bool*) override {
     return true;
   }
+ private:
+  CefRefPtr<DensityController> density_;
 };
 
 class GameView : public CefBrowserViewDelegate {
@@ -262,6 +368,9 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     add(Density, "DPR");
     bar->GetViewForID(Density)->AsButton()->SetTooltipText(
         "창 크기를 유지하고 페이지 픽셀 배율을 0.675로 설정합니다. 다시 누르면 원래 배율로 돌아갑니다.");
+    add(AutoDensity, "Auto");
+    bar->GetViewForID(AutoDensity)->AsButton()->SetTooltipText(
+        "자동 배율 1 → 0.85 → 0.675 · 다시 누르면 기본 배율로 돌아갑니다.");
     add(Compact, "Compact");
     bar->GetViewForID(Compact)->AsButton()->SetTooltipText(
         "창 모드에서 게임 영역을 864×486으로 조정합니다. Restore로 이전 창 크기로 돌아갑니다.");
@@ -279,7 +388,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     if (flags->HasSwitch("orbit")) start = kOrbit;
     if (std::getenv("MONO_TEST_PROFILE") && flags->HasSwitch("mono-benchmark"))
       start = std::string(kOrbit) + "#auto";
-    view_ = CefBrowserView::CreateBrowserView(new GameClient(), start,
+    view_ = CefBrowserView::CreateBrowserView(new GameClient(density_), start,
                   CefBrowserSettings(), nullptr, nullptr, new GameView());
     window->AddChildView(view_);
     column->SetFlexForView(view_, 1);
@@ -288,7 +397,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     window->SetTitle("Mono Browser");
     window->Show();
     if (flags->HasSwitch("compact")) ToggleCompact(window);
-    if (flags->HasSwitch("low-dpr")) ToggleDensity(window);
+    if (flags->HasSwitch("auto-dpr")) ToggleDensity(DensityController::Automatic);
+    else if (flags->HasSwitch("low-dpr")) ToggleDensity(DensityController::Fixed);
     address_->RequestFocus();
   }
 
@@ -305,28 +415,14 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     return true;
   }
 
-  void ToggleDensity(CefRefPtr<CefWindow> window) {
+  void ToggleDensity(DensityController::Mode requested) {
     auto browser = view_->GetBrowser();
     if (!browser) return;
-    auto host = browser->GetHost();
-    // Zero dimensions leave layout and input coordinates tied to the native view.
-    auto params = CefDictionaryValue::Create();
-    if (!low_density_) {
-      params->SetInt("width", 0);
-      params->SetInt("height", 0);
-      params->SetDouble("deviceScaleFactor", 0.675);
-      params->SetBool("mobile", false);
-    }
-    const char* method = low_density_ ? "Emulation.clearDeviceMetricsOverride"
-                                      : "Emulation.setDeviceMetricsOverride";
-    auto button = window->GetViewForID(Density)->AsButton()->AsLabelButton();
-    if (host->ExecuteDevToolsMethod(0, method, params)) {
-      low_density_ = !low_density_;
-      button->SetText(low_density_ ? "0.675x" : "DPR");
-    } else {
-      button->SetText("Error");
-    }
-    window->Layout();
+    auto next = density_->mode() == requested ? DensityController::Native : requested;
+    if (next == DensityController::Automatic && !registration_)
+      registration_ = browser->GetHost()->AddDevToolsMessageObserver(density_);
+    density_->Set(browser, next);
+    if (next != DensityController::Automatic) registration_ = nullptr;
     view_->RequestFocus();
   }
 
@@ -490,6 +586,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
            view_->GetBrowser()->GetHost()->TryCloseBrowser();
   }
   void OnWindowDestroyed(CefRefPtr<CefWindow>) override {
+    density_->Pause();
+    registration_ = nullptr;
     view_ = nullptr;
     address_ = nullptr;
   }
@@ -500,7 +598,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     return CEF_RUNTIME_STYLE_ALLOY;
   }
  private:
-  bool low_density_ = false;
+  CefRefPtr<DensityController> density_ = new DensityController();
+  CefRefPtr<CefRegistration> registration_;
   CefRect restore_bounds_;
   CefRefPtr<CefBrowserView> view_;
   CefRefPtr<CefTextfield> address_;
