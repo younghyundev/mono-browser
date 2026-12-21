@@ -6,6 +6,7 @@
 #include "include/cef_command_line.h"
 #include "tests/cefsimple/orbit.h"
 #include "tests/cefsimple/adaptive_density.h"
+#include "tests/cefsimple/kart_pacing.h"
 #include "include/cef_devtools_message_observer.h"
 #include <cstdlib>
 #include "include/cef_path_util.h"
@@ -265,10 +266,34 @@ class DensityController : public CefDevToolsMessageObserver {
   IMPLEMENT_REFCOUNTING(DensityController);
 };
 
+class KartKeys : public CefKeyboardHandler {
+ public:
+  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
+                     CefEventHandle, bool*) override {
+    constexpr int modifiers = EVENTFLAG_SHIFT_DOWN | EVENTFLAG_CONTROL_DOWN |
+                              EVENTFLAG_ALT_DOWN | EVENTFLAG_COMMAND_DOWN;
+    if (event.windows_key_code != 0x77 ||  // F8
+        (event.modifiers & modifiers) != EVENTFLAG_SHIFT_DOWN ||
+        event.focus_on_editable_field)
+      return false;
+    auto frame = browser->GetMainFrame();
+    if (!frame || !frame->GetURL().ToString().starts_with("https://kartweb.app/"))
+      return false;
+    if (event.type == KEYEVENT_RAWKEYDOWN && !(event.modifiers & EVENTFLAG_IS_REPEAT))
+      frame->ExecuteJavaScript(kToggleKartPacing, {}, 0);
+    return true;
+  }
+ private:
+  IMPLEMENT_REFCOUNTING(KartKeys);
+};
+
 class GameClient : public SimpleHandler {
  public:
   explicit GameClient(CefRefPtr<DensityController> density)
-      : SimpleHandler(true), density_(density) {}
+      : SimpleHandler(true), density_(density) {
+    if (ActiveMode() == RenderMode::Uncapped1x) kart_keys_ = new KartKeys();
+  }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return kart_keys_; }
   void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                    TransitionType) override {
     if (frame->IsMain()) density_->Pause();
@@ -315,6 +340,7 @@ class GameClient : public SimpleHandler {
     return true;
   }
  private:
+  CefRefPtr<KartKeys> kart_keys_;
   CefRefPtr<DensityController> density_;
 };
 
@@ -364,7 +390,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     add(Mode, ModeLabel(ActiveMode()));
     bar->GetViewForID(Mode)->AsButton()->SetTooltipText(
 #if defined(OS_MAC)
-        "Sync → Uncapped → Uncapped 1x → Sync 1x · 1x는 화면 배율을 낮춰 선명도가 줄 수 있습니다. 재시작 후 적용됩니다.");
+        "Sync → Uncapped → Uncapped 1x → Sync 1x · 1x는 화면 배율을 낮춰 선명도가 줄 수 있습니다. 재시작 후 적용됩니다."
+        " 카트웹 Uncapped 1x에서 Shift+F8로 Pace 240을 전환합니다.");
 #else
         "화면 동기화 / 제한 해제 전환 · 앱을 완전히 종료하고 다시 열면 적용됩니다.");
 #endif

@@ -1,0 +1,67 @@
+#pragma once
+
+// Per-document experiment. Keep Chromium's scheduling for background tabs,
+// preserve callback timestamps and never issue catch-up bursts after a stall.
+constexpr char kToggleKartPacing[] = R"PACE((() => {
+  if (location.origin !== 'https://kartweb.app') return;
+  const key = Symbol.for('mono.kart.pacing');
+  if (!window[key]) {
+    const raf = window.requestAnimationFrame;
+    const cancel = window.cancelAnimationFrame;
+    const pending = new Map();
+    const period = 1000 / 240;
+    let enabled = false, queued = false, deadline = 0, serial = 0xffffffff;
+
+    function step(t) {
+      const now = performance.now();
+      if (pending.size && enabled && now < deadline) {
+        raf.call(window, step);
+        return;
+      }
+      deadline = Math.max(deadline + period, now + period * .75);
+      queued = false;
+      // Callbacks added during this batch belong to the next frame.
+      for (const id of [...pending.keys()]) {
+        const fn = pending.get(id);
+        if (!fn) continue;
+        pending.delete(id);
+        try { fn.call(window, t); } catch (error) { reportError(error); }
+      }
+      if (!enabled && !pending.size && window.cancelAnimationFrame === remove)
+        window.cancelAnimationFrame = cancel;
+    }
+
+    function request(fn) {
+      if (!enabled) return raf.call(window, fn);
+      if (typeof fn !== 'function') throw new TypeError('Expected a frame callback');
+      if (!queued) {
+        raf.call(window, step);
+        queued = true;
+      }
+      // Use the upper half of the unsigned ID space for synthetic handles.
+      if (serial < 0x80000000) serial = 0xffffffff;
+      const id = serial--;
+      pending.set(id, fn);
+      return id;
+    }
+
+    function remove(id) {
+      if (!pending.delete(id >>> 0)) cancel.call(window, id);
+    }
+
+    window[key] = () => {
+      enabled = !enabled;
+      deadline = 0;
+      window.requestAnimationFrame = enabled ? request : raf;
+      window.cancelAnimationFrame = enabled || pending.size ? remove : cancel;
+      return enabled;
+    };
+  }
+  const active = window[key]();
+  const notice = document.createElement('div');
+  notice.textContent = active ? 'Mono · Pace 240' : 'Mono · Uncapped';
+  notice.style.cssText = 'position:fixed;top:12px;left:12px;padding:8px 12px;' +
+    'z-index:2147483647;background:#152026;color:white;pointer-events:none;font:14px system-ui';
+  (document.fullscreenElement || document.documentElement).appendChild(notice);
+  setTimeout(() => notice.remove(), 1500);
+})())PACE";
