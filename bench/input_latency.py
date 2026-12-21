@@ -70,6 +70,7 @@ def measure(config, count=120, seed=42, *, pacing=None):
             script = pacing.read_text().split('R"PACE(')[1].split(')PACE"')[0]
             script = script.replace("location.origin !== 'https://kartweb.app'",
                                     "location.protocol !== 'data:'")
+            script = script.replace("!/^https?:$/.test(location.protocol)", "location.protocol !== 'data:'")
             # Older headers invoke the scheduler immediately.
             js("((toggle) => { if (typeof toggle === 'function') toggle(240) })(" +
                script + ")")

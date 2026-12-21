@@ -34,9 +34,9 @@ Click **A 1x**, **A .85**, or **A .675** to turn automatic adjustment off and re
 
 Auto uses the top document’s canvas and browser update intervals. Its effect is limited when a canvas exists only inside a frame or a game fixes its own resolution. Switching scales can briefly interrupt the image. One or two late frames intentionally do not trigger a scale change. See [automatic scaling tests](bench/kart-auto.md).
 
-On macOS, **게임 → 중간 배율 (DPR 0.85)** fixes the pixel scale at 0.85 while keeping the window size. It reduces GPU work from the default 1x while retaining more detail than the low setting. It turns off Auto and low scale. Select it again to restore the default. It resets on restart. See [GPU wait and memory at different scales with Pace 288](bench/kart-steady.md).
+On macOS, **게임 → 중간 배율 (DPR 0.85)** fixes the pixel scale at 0.85 while keeping the window size. It reduces GPU work from the default 1x while retaining more detail than the low setting. It turns off Auto and low scale. Select it again to restore the default. See [GPU wait and memory at different scales with Pace 288](bench/kart-steady.md).
 
-Choose **게임 → 저배율 (DPR 0.675)** on macOS or **DPR** on Windows to fix the page’s device pixel ratio at 0.675. Select it again to restore the previous scale. It stays active across pages in the same window, resets when the app reopens, and can be enabled at launch with `--low-dpr`. Auto and DPR cannot be active together. This helps games that resize their canvas with the scale, though text and images may blur and games with fixed internal resolutions may not change. The [pixel scale test](bench/kart-dpr.md) used macOS Uncapped 1x with Compact off.
+Choose **게임 → 저배율 (DPR 0.675)** on macOS or **DPR** on Windows to fix the page’s device pixel ratio at 0.675. Select it again to restore the previous scale. It stays active between pages without profiles. To enable it at launch, use `--low-dpr`. Auto and DPR cannot be active together. This helps games that resize their canvas with the scale, though text and images may blur and games with fixed internal resolutions may not change. The [pixel scale test](bench/kart-dpr.md) used macOS Uncapped 1x with Compact off.
 
 In a normal window choose **보기 → 작은 창 (864 × 486)** on macOS or **Compact** on Windows to set the game area to 864 × 486 without restarting. Use **창 크기 복원** or **Restore** to restore the previous size and position. First exit maximized or fullscreen mode. The size lasts for the current session. Use `--compact` to start small. These dimensions are logical units before display scaling. On Retina, choose Uncapped 1x and restart for the conditions in the [compact window test](bench/kart-compact.md). Text and game controls may become small.
 
@@ -48,9 +48,21 @@ On macOS, pause the game before choosing **게임 → 메모리 회수 요청 (�
 
 The Mac-only **게임 → V8 64 MiB (실험)** can be tried once. The [V8 experiment](bench/kart-v8.md) observed fewer collections during a run and higher renderer memory use. Quit with ⌘Q and reopen to apply changes. The setting remains enabled until explicitly turned off.
 
-### Pace (experimental, macOS)
+### Site performance profiles
 
-Pace adjusts how often a page receives animation callbacks. It currently supports one site. Restart in **Uncapped 1x**, open the game, and click the play area. If the options under **게임 → Pace (Uncapped 1x)** are enabled, choose a target from the menu or use a shortcut. The target is in callbacks per second. Actual display rates vary.
+1. Open an HTTP or HTTPS site and choose a scale mode and, optionally, a Pace target.
+2. Select **게임 → 이 사이트에 성능 설정 저장** on macOS or **Profile** on Windows. Save again to replace the settings. The Windows button changes to **Update**.
+3. Reload or revisit the site to restore the profile. Auto saves the adaptive mode, not its current scale. Choose **게임 → 이 사이트의 성능 설정 삭제** on macOS or **Clear** on Windows to remove the profile, restore the startup scale and turn Pace off.
+
+Profiles are keyed by scheme, host and port. Paths on the same origin share a profile. Subdomains use separate profiles. Mono stores origins and settings in plain text in the local `site-profiles.txt` file, excluding paths and queries. When leaving a profiled site, Mono applies the next site’s profile or the startup scale.
+
+Rendering mode and V8 settings apply to the whole app. In Sync, Mono applies only the saved scale and preserves the Pace target for the next Uncapped session.
+
+### Pace (experimental)
+
+Restart in **Uncapped** or, on Mac, **Uncapped 1x**. Open an HTTP or HTTPS game page. On macOS choose **게임 → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 288 and off. On either platform, click the game area to use the shortcuts below.
+
+Pace adjusts animation callbacks on the main page. Actual display rates vary. Games using embedded frames, workers or previously cached callbacks may be unaffected. If a game behaves unexpectedly, turn Pace off, update any saved profile and reload.
 
 | Shortcut | Mode | Target callbacks per second |
 | --- | --- | --- |
@@ -58,7 +70,7 @@ Pace adjusts how often a page receives animation callbacks. It currently support
 | Shift+F8 | Pace 240 | 240 |
 | Shift+F9 | Pace 288 (experimental) | 288 |
 
-Select the active mode again to turn it off. Switching targets takes effect immediately. Reloading the page resets Pace. All three modes bring the next callback forward on key presses and releases.
+Select the active mode again to turn it off. Switching targets takes effect immediately. Reloading restores saved Pace settings or turns Pace off if none are saved. All three modes bring the next callback forward on key presses and releases.
 
 ## Orbit benchmark
 

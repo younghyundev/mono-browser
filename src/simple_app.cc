@@ -22,6 +22,8 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <map>
+#include <sstream>
 
 namespace {
 using namespace mono;
@@ -214,7 +216,8 @@ std::string Home() {
 
 class DensityController : public CefDevToolsMessageObserver {
  public:
-  enum Mode { Native, Fixed, Medium, Automatic };
+  // Persisted in site-profiles.txt. Keep these values stable.
+  enum Mode { Native = 0, Fixed = 1, Medium = 2, Automatic = 3 };
   Mode mode() const { return mode_; }
   double ratio() const {
     if (mode_ == Fixed) return 0.675;
@@ -222,7 +225,7 @@ class DensityController : public CefDevToolsMessageObserver {
     return policy_.ratio();
   }
 
-  void Set(CefRefPtr<CefBrowser> browser, Mode mode) {
+  void Set(CefRefPtr<CefBrowser> browser, Mode mode, bool sample = true) {
     pending_ = 0;
     policy_ = {};
     mode_ = mode;
@@ -231,7 +234,7 @@ class DensityController : public CefDevToolsMessageObserver {
       if (!registration_) mode_ = Native;
     }
     Apply(browser);
-    if (mode_ == Automatic) Sample(browser);
+    if (sample && mode_ == Automatic) Sample(browser);
   }
 
   void Pause() { pending_ = 0; }
@@ -319,7 +322,74 @@ class DensityController : public CefDevToolsMessageObserver {
   IMPLEMENT_REFCOUNTING(DensityController);
 };
 
-class KartKeys : public CefKeyboardHandler {
+// Keep only the canonical HTTP(S) origin. Paths, credentials and queries
+// must never become part of a saved site key or a script argument.
+std::string SiteOrigin(const std::string& url) {
+  if (!url.starts_with("http://") && !url.starts_with("https://")) return {};
+  CefURLParts parts;
+  if (!CefParseURL(url, parts) || !parts.host.length) return {};
+  auto origin = CefString(&parts.origin).ToString();
+  if (origin.ends_with('/')) origin.pop_back();
+  return origin;
+}
+
+struct SiteSettings {
+  DensityController::Mode density;
+  int pace;
+};
+
+class SiteProfiles {
+ public:
+  SiteProfiles() {
+    auto folder = DataDirectory();
+    if (folder.empty()) return;
+    path_ = folder / "site-profiles.txt";
+    std::ifstream file(path_);
+    std::string line;
+    while (std::getline(file, line)) {
+      std::istringstream row(line);
+      std::string origin, extra;
+      int mode, hz;
+      if (!(row >> origin >> mode >> hz) || (row >> extra) ||
+          origin != SiteOrigin(origin) || mode < DensityController::Native ||
+          mode > DensityController::Automatic ||
+          (hz != 0 && hz != 120 && hz != 240 && hz != 288)) continue;
+      entries_[origin] = {static_cast<DensityController::Mode>(mode), hz};
+    }
+  }
+
+  const SiteSettings* Find(const std::string& origin) const {
+    auto it = entries_.find(origin);
+    return it == entries_.end() ? nullptr : &it->second;
+  }
+
+  bool Update(const std::string& origin, const SiteSettings* settings) {
+    if (origin.empty() || path_.empty()) return false;
+    auto next = entries_;
+    if (settings) next[origin] = *settings;
+    else next.erase(origin);
+    auto tmp = path_;
+    tmp += ".tmp";
+    std::ofstream out(tmp, std::ios::trunc);
+    for (const auto& [site, value] : next)
+      out << site << '\t' << value.density << '\t' << value.pace << '\n';
+    out.close();
+    std::error_code ec;
+    if (out) std::filesystem::rename(tmp, path_, ec);
+    if (!out || ec) {
+      std::filesystem::remove(tmp, ec);
+      return false;
+    }
+    entries_.swap(next);
+    return true;
+  }
+
+ private:
+  std::filesystem::path path_;
+  std::map<std::string, SiteSettings> entries_;
+};
+
+class PaceKeys : public CefKeyboardHandler {
  public:
   int pace = 0;
 
@@ -332,10 +402,28 @@ class KartKeys : public CefKeyboardHandler {
     }
   }
 
-  void Toggle(CefRefPtr<CefFrame> frame, int hz) {
-    pace = pace == hz ? 0 : hz;
+  void Apply(CefRefPtr<CefFrame> frame, int hz) {
+    auto origin = SiteOrigin(frame->GetURL().ToString());
+    if (origin.empty() || (!hz && !pace)) return;
+    auto value = CefValue::Create();
+    value->SetString(origin);
+    auto encoded = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+    if (encoded.empty()) return;
     frame->ExecuteJavaScript(std::string(kToggleKartPacing) + "(" +
-                             std::to_string(hz) + (pace ? ",true)" : ",false)"), {}, 0);
+                             std::to_string(hz ? hz : pace) +
+                             (hz ? ",true," : ",false,") + encoded + ")", {}, 0);
+    pace = hz;
+#if defined(OS_WIN)
+    auto view = CefBrowserView::GetForBrowser(frame->GetBrowser());
+    auto window = view ? view->GetWindow() : nullptr;
+    if (window && window->GetViewForID(CyclePace))
+      window->GetViewForID(CyclePace)->AsButton()->AsLabelButton()->SetText(
+          pace ? "P " + std::to_string(pace) : "Pace");
+#endif
+  }
+
+  void Toggle(CefRefPtr<CefFrame> frame, int hz) {
+    Apply(frame, pace == hz ? 0 : hz);
   }
 
   bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
@@ -353,36 +441,116 @@ class KartKeys : public CefKeyboardHandler {
         event.focus_on_editable_field)
       return false;
     auto frame = browser->GetMainFrame();
-    if (!frame || !frame->IsValid() || !frame->GetURL().ToString().starts_with("https://kartweb.app/"))
+    if (!frame || !frame->IsValid() || SiteOrigin(frame->GetURL().ToString()).empty())
       return false;
     if (event.type == KEYEVENT_RAWKEYDOWN && !(event.modifiers & EVENTFLAG_IS_REPEAT))
       Toggle(frame, Rate(command));
     return true;
   }
  private:
-  IMPLEMENT_REFCOUNTING(KartKeys);
+  IMPLEMENT_REFCOUNTING(PaceKeys);
 };
 
 class GameClient : public SimpleHandler {
  public:
   explicit GameClient(CefRefPtr<DensityController> density)
       : SimpleHandler(true), density_(density) {
-    if (ActiveMode() == RenderMode::Uncapped1x) kart_keys_ = new KartKeys();
+    auto flags = CefCommandLine::GetGlobalCommandLine();
+    if (flags->HasSwitch("auto-dpr")) baseline_ = DensityController::Automatic;
+    else if (flags->HasSwitch("low-dpr")) baseline_ = DensityController::Fixed;
+    const auto mode = ActiveMode();
+    if (mode == RenderMode::Uncapped1x || mode == RenderMode::Uncapped)
+      pace_keys_ = new PaceKeys();
   }
   bool hud = false;
-  KartKeys* keys() const { return kart_keys_.get(); }
-  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return kart_keys_; }
-  void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
-                   TransitionType) override {
-    if (frame->IsMain()) {
-      density_->Pause();
-      hud = false;
-      if (kart_keys_) kart_keys_->pace = 0;
+  SiteProfiles profiles;
+  bool profile_error = false;
+
+  void ChangeProfile(CefRefPtr<CefBrowser> browser, bool save) {
+    auto frame = browser->GetMainFrame();
+    auto origin = SiteOrigin(frame->GetURL().ToString());
+    if (origin.empty() || origin != origin_ || browser->IsLoading()) return;
+    auto existing = profiles.Find(origin);
+    if (!save && !existing) return;
+    // Editing scale in Sync must not erase a saved Uncapped target.
+    SiteSettings settings{density_->mode(), pace_keys_ ? pace_keys_->pace :
+                                           (existing ? existing->pace : 0)};
+    profile_error = !profiles.Update(origin, save ? &settings : nullptr);
+    if (profile_error) {
+      std::fputs("Mono: failed to update site profile\n", stderr);
+    } else if (save) {
+      using_profile_ = true;
+    } else {
+      using_profile_ = false;
+      if (pace_keys_) pace_keys_->Apply(frame, 0);
+      density_->Set(browser, baseline_);
     }
+    UpdateButtons(browser, origin);
   }
-  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int) override {
-    if (frame->IsMain() && density_->mode() == DensityController::Automatic)
-      density_->Set(browser, DensityController::Automatic);
+
+  void UpdateButtons(CefRefPtr<CefBrowser> browser, const std::string& origin) {
+#if defined(OS_WIN)
+    auto view = CefBrowserView::GetForBrowser(browser);
+    auto window = view ? view->GetWindow() : nullptr;
+    if (!window || !window->GetViewForID(SaveProfile)) return;
+    auto save = window->GetViewForID(SaveProfile)->AsButton()->AsLabelButton();
+    save->SetText(profile_error ? "Error" : profiles.Find(origin) ? "Update" : "Profile");
+    save->SetEnabled(!origin.empty() && !browser->IsLoading());
+    window->GetViewForID(DeleteProfile)->SetEnabled(profiles.Find(origin) && !browser->IsLoading());
+    auto cycle = window->GetViewForID(CyclePace)->AsButton()->AsLabelButton();
+    cycle->SetEnabled(!origin.empty() && pace_keys_);
+    cycle->SetText(pace_keys_ && pace_keys_->pace ? "P " + std::to_string(pace_keys_->pace) : "Pace");
+#endif
+  }
+
+  void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading,
+                            bool can_back, bool can_forward) override {
+    SimpleHandler::OnLoadingStateChange(browser, loading, can_back, can_forward);
+    auto frame = browser->GetMainFrame();
+    if (!frame || !frame->IsValid()) return;
+    const auto origin = SiteOrigin(frame->GetURL().ToString());
+    UpdateButtons(browser, origin);
+  }
+  PaceKeys* keys() const { return pace_keys_.get(); }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return pace_keys_; }
+  void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                   TransitionType transition) override {
+    if (!frame->IsMain()) return;
+    history_navigation_ = (transition & TT_FORWARD_BACK_FLAG) != 0;
+    density_->Pause();
+    hud = false;
+    profile_error = false;
+    if (pace_keys_) pace_keys_->pace = 0;
+    origin_ = SiteOrigin(frame->GetURL().ToString());
+    auto profile = profiles.Find(origin_);
+    if (profile || using_profile_) {
+      auto mode = profile ? profile->density : baseline_;
+      // Apply the new scale at commit. Start automatic sampling after load.
+      if (density_->mode() != mode || mode == DensityController::Automatic)
+        density_->Set(browser, mode, false);
+    }
+    using_profile_ = profile != nullptr;
+  }
+  void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                   ErrorCode error, const CefString& text, const CefString& failed_url) override {
+    if (frame->IsMain()) history_navigation_ = false;
+    SimpleHandler::OnLoadError(browser, frame, error, text, failed_url);
+  }
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) override {
+    if (!frame->IsMain() || !frame->IsValid() ||
+        SiteOrigin(frame->GetURL().ToString()) != origin_) return;
+    // A BFCache hit has no new HTTP response and CEF reports status 0.
+    const bool success = (status >= 200 && status < 400) ||
+                         (status == 0 && history_navigation_);
+    auto profile = profiles.Find(origin_);
+    if (profile && !success) {
+      density_->Set(browser, baseline_);
+    } else {
+      if (density_->mode() == DensityController::Automatic)
+        density_->Set(browser, DensityController::Automatic);
+      if (profile && pace_keys_ && profile->pace) pace_keys_->Apply(frame, profile->pace);
+    }
+    UpdateButtons(browser, origin_);
   }
   bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t,
                         const CefString& message, const CefString&, int) override {
@@ -424,7 +592,11 @@ class GameClient : public SimpleHandler {
     return true;
   }
  private:
-  CefRefPtr<KartKeys> kart_keys_;
+  bool history_navigation_ = false;
+  std::string origin_;
+  bool using_profile_ = false;
+  DensityController::Mode baseline_ = DensityController::Native;
+  CefRefPtr<PaceKeys> pace_keys_;
   CefRefPtr<DensityController> density_;
 };
 
@@ -496,6 +668,12 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     add(AutoDensity, "Auto");
     bar->GetViewForID(AutoDensity)->AsButton()->SetTooltipText(
         "자동 배율 1 → 0.85 → 0.675 · 다시 누르면 기본 배율로 돌아갑니다.");
+    add(CyclePace, "Pace");
+    bar->GetViewForID(CyclePace)->AsButton()->SetTooltipText("Uncapped: 120 / 240 / 288 / Off");
+    add(SaveProfile, "Profile");
+    bar->GetViewForID(SaveProfile)->AsButton()->SetTooltipText("Save scale and Pace for this site");
+    add(DeleteProfile, "Clear");
+    bar->GetViewForID(DeleteProfile)->AsButton()->SetTooltipText("Delete this site's performance settings");
     add(Compact, "Compact");
     bar->GetViewForID(Compact)->AsButton()->SetTooltipText(
         "창 모드에서 게임 영역을 864×486으로 조정합니다. Restore로 이전 창 크기로 돌아갑니다.");
@@ -647,6 +825,18 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         break;
       }
 #endif
+      case SaveProfile:
+      case DeleteProfile: {
+        const auto origin = SiteOrigin(browser->GetMainFrame()->GetURL().ToString());
+        const auto saved = client_->profiles.Find(origin);
+        state.enabled = !origin.empty() && !browser->IsLoading() && (command == SaveProfile || saved);
+        if (command == SaveProfile) {
+          state.checked = saved != nullptr;
+          state.title = client_->profile_error ? "저장 오류 · 사이트 설정 다시 저장" :
+                                                "이 사이트에 성능 설정 저장";
+        }
+        break;
+      }
       case Back: state.enabled = browser->CanGoBack(); break;
       case Save: {
         auto url = WebURL(browser->GetMainFrame()->GetURL().ToString());
@@ -686,8 +876,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       case Pace288:
       case Pace240: {
         auto keys = client_->keys();
-        state.enabled = keys && browser->GetMainFrame()->GetURL().ToString().starts_with("https://kartweb.app/");
-        state.checked = state.enabled && keys->pace == KartKeys::Rate(command);
+        state.enabled = keys && !SiteOrigin(browser->GetMainFrame()->GetURL().ToString()).empty();
+        state.checked = state.enabled && keys->pace == PaceKeys::Rate(command);
         break;
       }
     }
@@ -737,10 +927,19 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       case Pace120:
       case Pace288:
       case Pace240:
-        if (client_->keys() && frame->GetURL().ToString().starts_with("https://kartweb.app/")) {
-          client_->keys()->Toggle(frame, KartKeys::Rate(command));
+      case CyclePace:
+        if (auto keys = client_->keys(); keys && !SiteOrigin(frame->GetURL().ToString()).empty()) {
+          if (command == CyclePace)
+            keys->Apply(frame, keys->pace == 0 ? 120 : keys->pace == 120 ? 240 : keys->pace == 240 ? 288 : 0);
+          else
+            keys->Toggle(frame, PaceKeys::Rate(command));
+          client_->UpdateButtons(browser, SiteOrigin(frame->GetURL().ToString()));
           view_->RequestFocus();
         }
+        break;
+      case SaveProfile:
+      case DeleteProfile:
+        client_->ChangeProfile(browser, command == SaveProfile);
         break;
       case Focus: OnAccelerator(window, Focus); break;
       case Compact: ToggleCompact(window); break;

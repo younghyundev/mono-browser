@@ -1,0 +1,164 @@
+"""Exercise actual macOS menus across loopback origins and restarts, muted."""
+import argparse
+from contextlib import ExitStack, nullcontext
+from pathlib import Path
+import threading
+import time
+from unittest.mock import patch
+
+from check_backend import Page
+from check_mac_menu import applescript
+from check_render import orbit_session
+from run import APPS, LoopbackServer, temporary_profile
+
+
+GAME = 'menu 1 of menu bar item "게임" of bar'
+SAVE = '이 사이트에 성능 설정 저장'
+DELETE = '이 사이트의 성능 설정 삭제'
+
+
+def wait(predicate):
+    deadline = time.monotonic() + 6
+    while not predicate():
+        if time.monotonic() > deadline:
+            raise AssertionError("Timed out waiting for site settings")
+        time.sleep(.1)
+
+
+def check(exe):
+    with ExitStack() as stack:
+        urls = []
+        for _ in range(2):
+            server = stack.enter_context(LoopbackServer(("127.0.0.1", 0), Page))
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            stack.callback(thread.join)
+            stack.callback(server.shutdown)
+            urls.append(f"http://127.0.0.1:{server.server_port}/")
+        first, second = urls
+        profile = stack.enter_context(temporary_profile())
+        stack.enter_context(patch("check_render.temporary_profile", lambda: nullcontext(profile)))
+        path = Path(profile) / "site-profiles.txt"
+
+        def js(expr):
+            return call("Runtime.evaluate", expression=expr, returnByValue=True)["result"].get("value")
+
+        def click(title, menu=GAME):
+            applescript(call.pid, f'click menu item "{title}" of {menu}')
+
+        def expect(scale, pace):
+            def matches():
+                values = js("[devicePixelRatio, requestAnimationFrame.name === 'request', document.readyState]")
+                return (values and abs(values[0] - scale) < .0001 and
+                        values[1:] == [pace, "complete"])
+            wait(matches)
+
+        def navigate(url):
+            call("Page.navigate", url=url)
+            wait(lambda: js("location.href") == url and js("document.readyState") == "complete")
+
+        with orbit_session("Mono", exe, one_x=True, probe_url=first) as call:
+            expect(1, False)
+            navigate(first + "private?token=secret#section")
+            click("중간 배율 (DPR 0.85)")
+            click("Pace 240 (⇧F8)", f'menu 1 of menu item "Pace (Uncapped)" of {GAME}')
+            expect(.85, True)
+            click(SAVE)
+            wait(path.exists)
+            assert path.read_text().split() == [first.rstrip("/"), "2", "240"]
+            navigate(second)
+            expect(1, False)
+            click("저배율 (DPR 0.675)")
+            click(SAVE)
+            wait(lambda: len(path.read_text().splitlines()) == 2)
+            navigate(first + "another")
+            expect(.85, True)
+            navigate(second + "another")
+            expect(.675, False)
+            history = call("Page.getNavigationHistory")
+            index = history["currentIndex"]
+            for pos, url, scale, enabled in [(index - 1, first, .85, True), (index, second, .675, False)]:
+                call("Page.navigateToHistoryEntry", entryId=history["entries"][pos]["id"])
+                wait(lambda: js("location.href") == url + "another")
+                expect(scale, enabled)
+                # Persist a different mode and restore it, proving Save was handled
+                # for the intended origin after both back and forward navigation.
+                label = "중간 배율 (DPR 0.85)" if enabled else "저배율 (DPR 0.675)"
+                original = path.read_text()
+                click(label)
+                expect(1, enabled)
+                click(SAVE)
+                changed = url.rstrip("/") + ("\t0\t240" if enabled else "\t0\t0")
+                wait(lambda: changed in path.read_text().splitlines())
+                click(label)
+                expect(scale, enabled)
+                click(SAVE)
+                wait(lambda: path.read_text() == original)
+            print("Verified separate ports, shared paths, back/forward and URL privacy")
+
+        with orbit_session("Mono", exe, sync_one_x=True, probe_url=first) as call:
+            expect(.85, False)
+            click("저배율 (DPR 0.675)")
+            expect(.675, False)
+            click(SAVE)
+            wait(lambda: first.rstrip("/") + "\t1\t240" in path.read_text())
+            print("Verified persistence and preservation of Pace while in Sync")
+
+        with orbit_session("Mono", exe, one_x=True, probe_url=first) as call:
+            expect(.675, True)
+            click(DELETE)
+            expect(1, False)
+            navigate(second)
+            expect(.675, False)
+            navigate(first)
+            expect(1, False)
+            assert path.read_text().split() == [second.rstrip("/"), "1", "0"]
+            print("Verified restart, deletion and fallback")
+            click("자동 배율")
+            click(SAVE)
+            wait(lambda: first.rstrip("/") + "\t3\t0" in path.read_text())
+            navigate(second)
+            expect(.675, False)
+            navigate(first + "auto")
+            expect(1, False)
+            wait(lambda: applescript(call.pid, f'return exists menu item "자동 배율 (1x)" of {GAME}') == "true")
+            click(DELETE)
+            click("Pace 120 (⇧F7)", f'menu 1 of menu item "Pace (Uncapped)" of {GAME}')
+            expect(1, True)
+            click(SAVE)
+            js("window.testReload = true")
+            call("Page.reload")
+            wait(lambda: js("window.testReload === undefined"))
+            expect(1, True)
+            click(DELETE)
+            expect(1, False)
+            print("Verified automatic scale and Pace reload")
+            navigate(first + "orbit")
+            # Benchmark page served over HTTP, separate from the built-in data URL.
+            click("Pace 120 (⇧F7)", f'menu 1 of menu item "Pace (Uncapped)" of {GAME}')
+            expect(1, True)
+            click(SAVE)
+            navigate(second)
+            expect(.675, False)
+            navigate(first + "orbit")
+            expect(1, True)
+            js("""window.rate = 0;
+                requestAnimationFrame(function start(t) {
+                  let n = 0;
+                  requestAnimationFrame(function step(now) {
+                    draw(now / 1000, 960);
+                    n++;
+                    if (now - t < 2000) requestAnimationFrame(step);
+                    else window.rate = n * 1000 / (now - t);
+                  });
+                }); true""")
+            wait(lambda: js("window.rate > 0"))
+            rate = js("window.rate")
+            assert rate < 130, rate
+            print(f"WebGL after profile restore, target 120, observed {rate:.1f} callbacks/s")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exe", type=Path, default=APPS["Mono"])
+    check(parser.parse_args().exe)

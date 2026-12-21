@@ -8,7 +8,7 @@ enum Control {
   Focus, Mode, Compact, Density, AutoDensity, Toolbar,
   ChooseSync, ChooseUncapped, ChooseUncapped1x, ChooseSync1x,
   Pace120, Pace240, Pace288, LargeHeap, HeroVelocity, HeroApex, HeroOrbit, MediumDensity,
-  CollectMemory
+  CollectMemory, SaveProfile, DeleteProfile, CyclePace
 };
 
 struct MenuState {

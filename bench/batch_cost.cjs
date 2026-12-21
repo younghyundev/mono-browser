@@ -10,7 +10,7 @@ const window = {
   requestAnimationFrame(fn) { next = fn; },
   cancelAnimationFrame() {}, addEventListener() {}, removeEventListener() {}
 };
-const location = {origin: 'https://kartweb.app'};
+const location = {protocol: 'https:', origin: 'https://game.example'};
 const document = {createElement: () => ({style: {}}), documentElement: {appendChild() {}}};
 const setTimeout = () => {};
 eval(code)(288, true);

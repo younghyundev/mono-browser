@@ -2,8 +2,8 @@
 
 // Per-document experiment. Keep Chromium's scheduling for background tabs,
 // preserve callback timestamps and never issue catch-up bursts after a stall.
-constexpr char kToggleKartPacing[] = R"PACE(((target, desired) => {
-  if (location.origin !== 'https://kartweb.app') return;
+constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = location.origin) => {
+  if (!/^https?:$/.test(location.protocol) || location.origin !== expectedOrigin) return;
   const key = Symbol.for('mono.kart.pacing');
   if (!window[key]) {
     const raf = window.requestAnimationFrame;
@@ -30,7 +30,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired) => {
       else wake();
     }
 
-    // Let the next native tick serve a driving input, leaving some space
+    // Let the next native tick serve a keyboard input, leaving some space
     // between batches even if several keys change in quick succession.
     function prioritize(event) {
       if (!event.isTrusted || event.repeat || event.isComposing ||
@@ -53,7 +53,9 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired) => {
       // On some scenes a tick without drawing is followed by a long wait.
       // After three such cycles, defer the request and use its first tick.
       if (!delayed) {
-        stalls = skipped && !document.hidden && now - last > 3 * period ? stalls + 1 : 0;
+        // A repeated ~19 ms wait also misses two intervals at 120 Hz.
+        const threshold = Math.min(3 * period, 12.5);
+        stalls = skipped && !document.hidden && now - last > threshold ? stalls + 1 : 0;
         delayed = stalls >= 3;
         skipped = false;
       }

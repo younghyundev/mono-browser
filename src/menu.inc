@@ -71,11 +71,15 @@
   add(game, @"저배율 (DPR 0.675)", mono::Density, @"");
   add(game, @"자동 배율", mono::AutoDensity, @"");
   [game addItem:[NSMenuItem separatorItem]];
-  NSMenu* pace = menu(game, @"Pace (Uncapped 1x)");
-  game.itemArray.lastObject.toolTip = @"Pace는 지원 사이트에서만 사용할 수 있습니다.";
+  NSMenu* pace = menu(game, @"Pace (Uncapped)");
+  game.itemArray.lastObject.toolTip = @"Uncapped 또는 Uncapped 1x에서 웹페이지의 갱신 빈도를 조절합니다.";
   add(pace, @"Pace 120 (⇧F7)", mono::Pace120, @"");
   add(pace, @"Pace 240 (⇧F8)", mono::Pace240, @"");
   add(pace, @"Pace 288 (실험 · ⇧F9)", mono::Pace288, @"");
+  [game addItem:[NSMenuItem separatorItem]];
+  add(game, @"이 사이트에 성능 설정 저장", mono::SaveProfile, @"");
+  game.itemArray.lastObject.toolTip = @"현재 배율과 Pace를 저장하고 다음 방문부터 자동으로 적용합니다.";
+  add(game, @"이 사이트의 성능 설정 삭제", mono::DeleteProfile, @"");
   [game addItem:[NSMenuItem separatorItem]];
   add(game, @"메모리 회수 요청 (일시정지 권장)", mono::CollectMemory, @"");
   game.itemArray.lastObject.toolTip = @"화면이 잠시 멈출 수 있습니다. 게임을 일시정지한 뒤 사용하세요.";

@@ -24,7 +24,7 @@ const window = {
 };
 const native = {...window};
 const context = vm.createContext({
-  window, location: {origin:'https://kartweb.app.example'},
+  window, location: {protocol:'data:', origin:'null'},
   document: {createElement: () => ({style:{}}), documentElement:{appendChild(){}}},
   setTimeout() {}, performance: {now: () => clock}, reportError:e => errors.push(e)
 });
@@ -37,7 +37,9 @@ function tick(t) {
 }
 toggle();
 assert.equal(window.requestAnimationFrame, native.requestAnimationFrame);
-context.location.origin = 'https://kartweb.app';
+context.location = {protocol:'https:', origin:'https://game.example'};
+vm.runInContext(script, context)(240, true, 'https://other.example');
+assert.equal(window.requestAnimationFrame, native.requestAnimationFrame);
 const before = window.requestAnimationFrame(() => calls.push('cancelled'));
 toggle();
 window.cancelAnimationFrame(before);
@@ -188,7 +190,7 @@ toggle(240);
 assert.equal(queue.size, 0);
 assert.equal(listeners.size, 0);
 
-context.location.origin = 'https://kartweb.app';
+context.location = {protocol:'https:', origin:'https://game.example'};
 const setPace = vm.runInContext(script, context);
 setPace(288, true);
 request(sample);
@@ -238,3 +240,20 @@ assert.equal(events.length, 128);
 assert.equal(events.at(-1), 'next');
 assert.equal(queue.size, 0);
 pagehide();
+
+// At 120 Hz an 18 ms skip used to fall below the three-period threshold.
+context.location = {protocol:'http:', origin:'http://localhost:8000'};
+setPace(120, true);
+request(sample);
+tick(700);
+for (const t of [700, 718, 736]) {
+  request(sample);
+  tick(t + 1);
+  tick(t + 18);
+}
+request(sample);
+assert.equal(timers.size, 1);
+pagehide();
+assert.equal(timers.size, 0);
+tick(755);
+assert.equal(queue.size, 0);
