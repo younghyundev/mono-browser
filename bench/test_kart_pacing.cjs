@@ -165,3 +165,23 @@ assert.equal(listeners.size, 2);
 toggle(120);
 assert.equal(listeners.size, 0);
 assert.equal(window.requestAnimationFrame, native.requestAnimationFrame);
+
+// Keep the same input spacing across mode switches.
+toggle(240);
+request(sample);
+tick(400);
+const spacing = 1.5;
+for (const [hz, start] of [[120, 410], [240, 420]]) {
+  toggle(hz);
+  request(sample);
+  tick(start);
+  request(sample);
+  listeners.get('keyup')({isTrusted:true});
+  tick(start + spacing - 0.1);
+  assert.equal(calls.at(-1), start);
+  tick(start + spacing);
+  assert.equal(calls.at(-1), start + spacing);
+}
+toggle(240);
+assert.equal(queue.size, 0);
+assert.equal(listeners.size, 0);
