@@ -55,7 +55,7 @@ def run(app):
                 "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
                 "--no-first-run", "--no-default-browser-check"]
         if app == "Mono":
-            args += ["--mono-benchmark"]
+            args += ["--mono-benchmark", "--use-mock-keychain"]
         else:
             args += ["--user-data-dir=" + temp, "--window-size=1280,800", "--app=" + url]
         proc = subprocess.Popen(args, env=dict(os.environ, MONO_TEST_PROFILE=temp),

@@ -86,3 +86,10 @@ subprocess.run(["cmake", "-S", "sdk", "-B", build, *args,
                 "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON"], check=True)
 subprocess.run(["cmake", "--build", build, "--config", "Release",
                 "--target", "MonoBrowser", "-j", "6"], check=True)
+
+if mac:
+    from sign_macos import IDENTITY, sign_app
+
+    if IDENTITY.exists():
+        sign_app(ROOT / build / "tests/cefsimple/Release/Mono Browser.app",
+                 IDENTITY.read_text(encoding="ascii"))

@@ -20,6 +20,12 @@ Windows PowerShell에서는 `py -3 -m venv .venv`, `.venv\Scripts\Activate.ps1`�
 
 macOS 실행 경로는 `build-mac/tests/cefsimple/Release/Mono Browser.app`입니다. Windows 실행 파일은 `MonoBrowser.exe`입니다. 기존 GameBrowser 즐겨찾기는 처음 실행할 때 새 폴더로 복사하며 원본을 보존합니다.
 
+### Mac 로컬 서명
+
+`~/Library/Application Support/Mono Browser/Signing/identity.sha1`에 로컬 코드 서명 인증서의 40자리 지문이 있으면 `python build.py`가 빌드 후 라이브러리, CEF, 도우미 앱, 본체 순으로 서명한다. 개인 키는 Mac 키체인에 둔다. 파일이 없으면 기존 개발 빌드 방식을 유지한다. 파일이 있는데 인증서나 개인 키를 사용할 수 없으면 서명 오류로 빌드가 중단된다.
+
+인증서와 앱 식별자로 코드 서명 요구사항을 고정한다. 기존 임시 서명에서 전환할 때 macOS가 Chromium Safe Storage 접근을 다시 요청할 수 있다. 인증서를 교체하면 다른 서명으로 인식된다. 로컬 개발용이며 배포용 Developer ID와 공증은 별도로 필요하다. 임시 프로필을 쓰는 Mono 벤치마크만 테스트 키체인을 사용한다.
+
 [Apple M4 Pro 측정 결과](bench/2026-12-21.md)
 
 ## 첫 실행

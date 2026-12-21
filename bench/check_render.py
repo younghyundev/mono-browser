@@ -156,12 +156,15 @@ def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
                 "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
                 "--disable-background-timer-throttling", f"--remote-debugging-port={port}"]
         if name == "Mono":
+            # Only the disposable benchmark profile should use a test keychain.
+            if "--use-mock-keychain" not in switches:
+                args.append("--use-mock-keychain")
             if probe_url:
                 probe = urlsplit(probe_url)
                 if (probe.scheme != "http" or not probe.port or
                         probe.netloc != f"127.0.0.1:{probe.port}"):
                     raise ValueError("Expected a local probe")
-                args.extend(["--url=" + probe_url, "--use-mock-keychain"])
+                args.append("--url=" + probe_url)
             else:
                 args.append("--orbit")
             if auto_dpr:
