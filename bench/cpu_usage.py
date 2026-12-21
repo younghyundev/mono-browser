@@ -37,3 +37,35 @@ def percent(start, end):
     if min(delta) < 0:
         raise ValueError("CPU clock moved backwards")
     return 100 * sum(delta) / (b - a)
+
+
+def breakdown(start, end, browser_pid):
+    """Attribute process-tree CPU without retaining page or command-line data."""
+    percent(start, end)
+    a, first = start
+    b, last = end
+    root = str(browser_pid)
+    if root not in first:
+        raise ValueError("Missing browser process")
+    try:
+        table = subprocess.check_output(
+            ["ps", "-ww", "-p", ",".join(first), "-o", "pid=,stat=,command="], text=True)
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError("Cannot inspect CPU sample processes") from exc
+    groups = {}
+    for line in table.splitlines():
+        fields = line.split()
+        if not fields or fields[0] not in first:
+            continue
+        if len(fields) < 3 or fields[1].startswith("Z"):
+            raise RuntimeError("Process exited before CPU attribution")
+        pid = fields[0]
+        kind = next((v[7:] for v in fields if v.startswith("--type=")), None)
+        group = "main" if pid == root else kind if kind in ("renderer", "gpu-process") else "other"
+        groups[pid] = group
+    if groups.keys() != first.keys():
+        raise RuntimeError("Process disappeared before CPU attribution")
+    totals = dict.fromkeys(("main", "renderer", "gpu-process", "other"), 0.0)
+    for pid, group in groups.items():
+        totals[group] += 100 * (last[pid] - first[pid]) / (b - a)
+    return totals

@@ -1,7 +1,8 @@
+import subprocess
 import unittest
 from unittest.mock import patch
 
-from cpu_usage import percent, seconds, snapshot
+from cpu_usage import breakdown, percent, seconds, snapshot
 
 
 class CpuUsage(unittest.TestCase):
@@ -22,3 +23,20 @@ class CpuUsage(unittest.TestCase):
         for end in [(1, {"2": 2}), (2, {"3": 2}), (2, {"2": 0})]:
             with self.assertRaises(ValueError):
                 percent((1, {"2": 1}), end)
+
+    def test_breakdown(self):
+        start = (1, dict.fromkeys("1234", 1))
+        end = (3, dict(zip("1234", (2, 3, 1.5, 1.25))))
+        table = "1 S Browser\n2 R Helper --type=renderer\n3 S Helper --type=gpu-process\n4 S Helper --type=utility"
+        with patch("cpu_usage.subprocess.check_output", return_value=table):
+            self.assertEqual(breakdown(start, end, 1),
+                             {"main": 50, "renderer": 100, "gpu-process": 25, "other": 12.5})
+        with patch("cpu_usage.subprocess.check_output", return_value="1 S Browser"):
+            with self.assertRaises(RuntimeError):
+                breakdown(start, end, 1)
+        with patch("cpu_usage.subprocess.check_output", return_value=table.replace("2 R", "2 Z")):
+            with self.assertRaises(RuntimeError):
+                breakdown(start, end, 1)
+        with patch("cpu_usage.subprocess.check_output", side_effect=subprocess.CalledProcessError(1, "ps")):
+            with self.assertRaises(RuntimeError):
+                breakdown(start, end, 1)

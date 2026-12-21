@@ -16,6 +16,20 @@ class GameComparison(unittest.TestCase):
     def test_distinct_clocks(self):
         self.assertEqual(metrics(self.run_data), [200, 200, 5, 5, 0, 100, 100, 10, 10, 0, 5, 151.5])
 
+    def test_untraced_breakdown(self):
+        run = dict(self.run_data, groups={"main": 3, "renderer": 110, "gpu-process": 36, "utility": 2.5})
+        with self.assertRaises(ValueError):
+            metrics(run, cpu_only=True)
+        del run["draw"]
+        self.assertEqual(metrics(run, cpu_only=True), [200, 200, 5, 5, 0, 5, 151.5, 3, 110, 36, 2.5])
+        for groups in (None, [], {"other": 151.5}):
+            with self.assertRaises(ValueError):
+                metrics(dict(run, groups=groups), cpu_only=True)
+        for value in (-1, float("nan"), 100):
+            run["groups"]["main"] = value
+            with self.assertRaises(ValueError):
+                metrics(run, cpu_only=True)
+
     def test_invalid_runs(self):
         for bad in (dict(hidden=True), dict(cpu=float("nan")), dict(frames=[-1, 1]),
                     dict(draw=[-10000, 619]), dict(latency=[[1, 2]])):
