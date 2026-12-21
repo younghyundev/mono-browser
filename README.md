@@ -90,6 +90,10 @@ Orbit에서 벤치마크 시작을 누른 뒤 창을 가리지 않고 약 30초 
 
 HUD와 Orbit은 requestAnimationFrame 간격을 측정합니다. 게임 엔진의 내부 FPS, GPU 완료 시간, 실제 디스플레이 출력이나 입력 지연을 직접 측정하지 않습니다.
 
+### WebGPU 호환성 검사
+
+[Orbit의 직접 WebGPU 렌더링 실험](bench/orbit-backend.md)은 개발용 로컬 테스트입니다. 이 빌드에서 WebGL on WebGPU 변환 옵션을 켜면 렌더러가 종료되어 기본 WebGL 경로를 유지합니다. macOS에서 `python bench/check_backend.py --orbit --repeat 6`으로 변환 옵션 없이 두 API의 3D 출력과 작업 시간을 비교할 수 있습니다.
+
 ### macOS에서 Chrome과 비교
 
 빌드 후 Google Chrome이 Applications 폴더에 있으면 실행할 수 있습니다.
