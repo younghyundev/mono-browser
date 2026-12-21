@@ -130,11 +130,12 @@ def check_auto(call):
 
 @contextmanager
 def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
-                  low_dpr=False, auto_dpr=False, switches=(), probe_url=None, pipeline=False):
+                  low_dpr=False, auto_dpr=False, switches=(), probe_url=None, pipeline=False,
+                  profile_factory=temporary_profile):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    with temporary_profile() as profile:
+    with profile_factory() as profile:
         args = [str(exe), "--mute-audio", "--disable-audio-output", "--no-first-run", "--no-default-browser-check",
                 "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
                 "--disable-background-timer-throttling", f"--remote-debugging-port={port}"]
