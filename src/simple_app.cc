@@ -533,7 +533,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
           // Store timing only. Never read or retain the pressed key.
           // One bin per displayed tenth of a millisecond, including 1000 ms.
           const bins=new Uint32Array(10001);
-          let previous, start, count=0, peak=0, input, inputTime=0;
+          let previous, start, count=0, peak=0, input, dispatch, inputTime=0;
           function reset(t){
             bins.fill(0,0,Math.round(peak*10)+1);
             count=peak=0;
@@ -542,10 +542,12 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
           function onInput(event){
             if(event.repeat || !event.isTrusted || event.target.isContentEditable ||
                /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName))return;
-            const stamp=event.timeStamp;
+            const stamp=event.timeStamp, arrival=performance.now();
+            if(!Number.isFinite(stamp) || stamp>arrival)return;
             requestAnimationFrame(()=>{
               inputTime=performance.now();
               input=inputTime-stamp;
+              dispatch=arrival-stamp;
             });
           }
           addEventListener('keydown',onInput,{capture:true,passive:true});
@@ -570,7 +572,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
               const p95=bin/10;
               const rate=Math.round(count*1000/(t-start));
               const latency=input>=0 && t-inputTime<3000 ?
-                '   Key→rAF '+input.toFixed(1)+' ms' : '';
+                '   Key→rAF '+input.toFixed(1)+' ms (DOM '+dispatch.toFixed(1)+
+                ' + Wait '+(input-dispatch).toFixed(1)+')' : '';
               hud.textContent=rate+' rAF/s   P95 '+p95.toFixed(1)+' ms   Max '+
                 peak.toFixed(1)+' ms'+latency;
               hud.style.color=peak>33.33?'#ffd297':'#e3ffbd';

@@ -46,7 +46,7 @@ macOS 실행 경로는 `build-mac/tests/cefsimple/Release/Mono Browser.app`입�
 
 macOS에서는 모드 버튼이 Sync → Uncapped → Uncapped 1x → Sync 1x 순으로 바뀝니다. **Sync 1x**는 1배 화면 배율에서 동기화를 유지합니다. 카트웹에서 부스터 끊김을 줄이고 싶을 때 권장합니다. 입력 후 다음 갱신까지 대기 시간이 길어질 수 있습니다. **Uncapped 1x**는 프레임 제한을 해제하고 Chromium 화면 배율을 1배로 고정합니다. Retina에서 게임이 처리할 픽셀 수를 줄일 수 있지만 글자와 화면이 흐려질 수 있습니다. 실제 해상도는 창 크기와 게임 설정에 따라 달라집니다. [카트웹 Retina 배율 비교](bench/kart-scale.md)를 참고하세요.
 
-[카트웹 드리프트·부스터·입력 비교](bench/kart-input.md)와 [GPU 대기 시간 추가 측정](bench/kart-boost.md)에서 Sync가 부스터 구간에서 더 안정적이었습니다. HUD의 Key→rAF는 키 입력 이벤트부터 다음 갱신 콜백까지의 시간입니다. 입력값은 저장하지 않으며 텍스트 입력 필드의 이벤트는 제외합니다. HUD는 33.33ms를 넘는 긴 프레임이 있으면 해당 구간을 주황색으로 표시합니다.
+[카트웹 드리프트·부스터·입력 비교](bench/kart-input.md)와 [GPU 대기 시간 추가 측정](bench/kart-boost.md)에서 Sync가 부스터 구간에서 더 안정적이었습니다. HUD의 **Key→rAF**는 최근 키 입력 이벤트부터 다음 갱신 콜백까지의 시간입니다. **DOM**은 이벤트 시각부터 페이지의 HUD 리스너가 호출되기까지, **Wait**는 그 뒤 다음 갱신 콜백이 실행되기까지 걸린 시간입니다. 단위는 ms이며 개별 반올림으로 합계에 0.1ms 차이가 날 수 있습니다. 실제 키보드나 모니터 지연은 포함하지 않습니다. [Sync 1x 입력 지연 실험](bench/key-latency.md)도 참고하세요. 입력값은 저장하지 않으며 텍스트 입력 필드의 이벤트는 제외합니다. HUD는 33.33ms를 넘는 긴 프레임이 있으면 해당 구간을 주황색으로 표시합니다.
 
 [카트웹 GPU 명령 대기 비교](bench/kart-gpu.md)는 같은 해상도에서 부스터 직후의 대기 시간과 연속 지연을 함께 집계합니다. 로컬 타이밍 기록이 있으면 `python bench/gpu_wait.py bench/runs/gpu-20261221/*.json`으로 재집계할 수 있습니다.
 

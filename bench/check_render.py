@@ -4,6 +4,7 @@ Optional macOS diagnostic. Install websocket-client into the build venv first.
 The driver uses only its own temporary profiles and loopback DevTools targets.
 """
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -55,11 +56,15 @@ def check_density(call):
     # Exercise the embedded HUD on Orbit, including pointer pass-through.
     source = (HERE.parent / "src/simple_app.cc").read_text()
     evaluate(source.split('R"JS(', 1)[1].split(')JS"', 1)[0])
+    for kind in ("rawKeyDown", "keyUp"):
+        call("Input.dispatchKeyEvent", type=kind, code="ArrowUp", key="ArrowUp",
+             windowsVirtualKeyCode=38, timestamp=time.time())
     time.sleep(1.2)
     ready = evaluate("""(() => {
         const hud = document.getElementById('__mono_frame_meter');
         const rect = hud.getBoundingClientRect();
-        if (!hud.textContent.includes('rAF/s') || rect.left < 0 || rect.right > innerWidth ||
+        if (!['rAF/s', 'Key→rAF', 'DOM', 'Wait'].every(s => hud.textContent.includes(s)) ||
+            rect.left < 0 || rect.right > innerWidth ||
             Math.abs(rect.left + rect.width / 2 - document.documentElement.clientWidth / 2) > 1) return false;
         window.addEventListener('click', e => {
             window.testClick = [e.clientX, e.clientY, e.target === hud];
@@ -120,7 +125,8 @@ def check_auto(call):
     print("Automatic density and canvas resize passed", sizes)
 
 
-def check(name, exe, *, one_x=False, sync_one_x=False, compact=False, low_dpr=False, auto_dpr=False):
+@contextmanager
+def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False, low_dpr=False, auto_dpr=False, switches=()):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -141,6 +147,7 @@ def check(name, exe, *, one_x=False, sync_one_x=False, compact=False, low_dpr=Fa
                 (Path(profile) / "render-mode.txt").write_text(mode + "\n")
         else:
             args.extend(["--user-data-dir=" + profile, "--app=" + (HERE / "orbit.html").as_uri()])
+        args.extend(switches)
         proc = subprocess.Popen(args, env=dict(os.environ, MONO_TEST_PROFILE=profile),
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -163,26 +170,10 @@ def check(name, exe, *, one_x=False, sync_one_x=False, compact=False, low_dpr=Fa
                         if "error" in response:
                             raise RuntimeError(response["error"])
                         return response["result"]
-            if low_dpr:
-                check_density(call)
-            elif (one_x or sync_one_x) and not auto_dpr:
-                scale = call("Runtime.evaluate", expression="devicePixelRatio")["result"]["value"]
-                if scale != 1:
-                    raise RuntimeError(f"Expected 1x before emulation, got {scale}")
-            if not compact and not low_dpr and not auto_dpr:
-                call("Emulation.setDeviceMetricsOverride",width=960,height=640,deviceScaleFactor=1,mobile=False)
-            time.sleep(1)
-            result = call("Runtime.evaluate", expression=CHECK, returnByValue=True)
-            if auto_dpr:
-                check_auto(call)
-            ws.close()
-            if "exceptionDetails" in result:
-                raise RuntimeError(result["exceptionDetails"]["text"])
-            data = result["result"]["value"]
-            expected = [864, 486] if compact else [1280, 717] if low_dpr or auto_dpr else [960, 640]
-            if data["size"] != expected:
-                raise RuntimeError(f"Unexpected viewport {data['size']}")
-            return data
+            try:
+                yield call
+            finally:
+                ws.close()
         finally:
             proc.terminate()
             try:
@@ -190,6 +181,31 @@ def check(name, exe, *, one_x=False, sync_one_x=False, compact=False, low_dpr=Fa
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
+
+
+def check(name, exe, *, one_x=False, sync_one_x=False, compact=False, low_dpr=False, auto_dpr=False):
+    with orbit_session(name, exe, one_x=one_x, sync_one_x=sync_one_x, compact=compact,
+                       low_dpr=low_dpr, auto_dpr=auto_dpr) as call:
+        if low_dpr:
+            check_density(call)
+        elif (one_x or sync_one_x) and not auto_dpr:
+            scale = call("Runtime.evaluate", expression="devicePixelRatio")["result"]["value"]
+            if scale != 1:
+                raise RuntimeError(f"Expected 1x before emulation, got {scale}")
+        if not compact and not low_dpr and not auto_dpr:
+            call("Emulation.setDeviceMetricsOverride",width=960,height=640,deviceScaleFactor=1,mobile=False)
+        time.sleep(1)
+        result = call("Runtime.evaluate", expression=CHECK, returnByValue=True)
+        if auto_dpr:
+            check_auto(call)
+        if "exceptionDetails" in result:
+            raise RuntimeError(result["exceptionDetails"]["text"])
+        data = result["result"]["value"]
+        expected = [864, 486] if compact else [1280, 717] if low_dpr or auto_dpr else [960, 640]
+        if data["size"] != expected:
+            raise RuntimeError(f"Unexpected viewport {data['size']}")
+        return data
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
