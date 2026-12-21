@@ -190,6 +190,7 @@ def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
                         return response["result"]
             try:
                 call.pid = proc.pid
+                call.port = port
                 yield call
             finally:
                 ws.close()
