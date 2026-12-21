@@ -71,11 +71,11 @@
   add(game, @"저배율 (DPR 0.675)", mono::Density, @"");
   add(game, @"자동 배율", mono::AutoDensity, @"");
   [game addItem:[NSMenuItem separatorItem]];
-  NSMenu* racing = menu(game, @"레이싱 게임 (Uncapped 1x)");
-  game.itemArray.lastObject.toolTip = @"지원하는 레이싱 게임 사이트에서만 Pace를 켤 수 있습니다.";
-  add(racing, @"Pace 120 (⇧F7)", mono::Pace120, @"");
-  add(racing, @"Pace 240 (⇧F8)", mono::Pace240, @"");
-  add(racing, @"Pace 288 (실험 · ⇧F9)", mono::Pace288, @"");
+  NSMenu* pace = menu(game, @"Pace (Uncapped 1x)");
+  game.itemArray.lastObject.toolTip = @"Pace는 지원 사이트에서만 사용할 수 있습니다.";
+  add(pace, @"Pace 120 (⇧F7)", mono::Pace120, @"");
+  add(pace, @"Pace 240 (⇧F8)", mono::Pace240, @"");
+  add(pace, @"Pace 288 (실험 · ⇧F9)", mono::Pace288, @"");
   [game addItem:[NSMenuItem separatorItem]];
   add(game, @"메모리 회수 요청 (일시정지 권장)", mono::CollectMemory, @"");
   game.itemArray.lastObject.toolTip = @"화면이 잠시 멈출 수 있습니다. 게임을 일시정지한 뒤 사용하세요.";

@@ -86,9 +86,9 @@ def check(exe, skip_focus=False):
 
         for item in ("편집", "이동", "보기", "게임"):
             assert applescript(pid, f'return exists menu bar item "{item}" of bar') == "true"
-        racing = 'menu 1 of menu item "레이싱 게임 (Uncapped 1x)" of menu 1 of menu bar item "게임" of bar'
+        pace = 'menu 1 of menu item "Pace (Uncapped 1x)" of menu 1 of menu bar item "게임" of bar'
         for label in ("Pace 120 (⇧F7)", "Pace 240 (⇧F8)", "Pace 288 (실험 · ⇧F9)"):
-            assert applescript(pid, f'return exists menu item "{label}" of {racing}') == "true"
+            assert applescript(pid, f'return exists menu item "{label}" of {pace}') == "true"
         if not skip_focus:
             click("이동", "주소창 선택")
             width = applescript(pid, """repeat 50 times
