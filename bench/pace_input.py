@@ -1,0 +1,104 @@
+"""Muted, paired key and mouse timing on a local WebGL scene."""
+import argparse
+import csv
+import random
+import sys
+import threading
+import time
+from pathlib import Path
+
+from check_backend import Page
+from check_render import orbit_session
+from input_latency import summarize
+from pacing import interval_stats
+from run import APPS, LoopbackServer
+
+
+SCENE = """
+(() => {
+  const frames = [], inputs = {keydown: [], keyup: [], mousedown: [], mouseup: []};
+  let hidden = document.hidden;
+  function drawFrame(t) {
+    hidden ||= document.hidden;
+    frames.push(performance.now());
+    draw(t / 1000, 960);
+    requestAnimationFrame(drawFrame);
+  }
+  function record(e) {
+    if (!e.isTrusted || e.repeat) return;
+    const arrival = performance.now(), stamp = e.timeStamp;
+    const row = [arrival - stamp];
+    inputs[e.type].push(row);
+    requestAnimationFrame(() => {
+      const now = performance.now();
+      row.push(now - arrival, now - stamp);
+    });
+  }
+  for (const type of Object.keys(inputs)) addEventListener(type, record, true);
+  requestAnimationFrame(drawFrame);
+  window.readTimings = () => ({inputs, frames, hidden, lost: gl.isContextLost()});
+  const rect = canvas.getBoundingClientRect();
+  return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+})()
+"""
+
+
+def measure(url, header, pair, hz, count):
+    rng = random.Random(42 + pair)
+    script = header.read_text().split('R"PACE(')[1].split(')PACE"')[0]
+    with orbit_session("Mono", APPS["Mono"], one_x=True, probe_url=url) as call:
+        def js(expression):
+            r = call("Runtime.evaluate", expression=expression, returnByValue=True)
+            if "exceptionDetails" in r:
+                raise RuntimeError(r["exceptionDetails"]["text"])
+            return r["result"].get("value")
+
+        js(f"{script}({hz},true)")
+        if not js("requestAnimationFrame.name === 'request'"):
+            raise RuntimeError("Pace not active")
+        x, y = js(SCENE)
+        time.sleep(1)
+        start = js("performance.now()")
+        for i in range(count):
+            for mouse in ([False, True] if i % 2 else [True, False]):
+                for down in (True, False):
+                    time.sleep(rng.uniform(.012, .027))
+                    if mouse:
+                        call("Input.dispatchMouseEvent", x=x, y=y, button="left",
+                             type="mousePressed" if down else "mouseReleased",
+                             buttons=int(down), clickCount=1, timestamp=time.time())
+                    else:
+                        call("Input.dispatchKeyEvent", type="rawKeyDown" if down else "keyUp",
+                             key="a", code="KeyA", windowsVirtualKeyCode=65, timestamp=time.time())
+        time.sleep(.1)
+        data = js("readTimings()")
+    if data["hidden"] or data["lost"] or any(len(v) != count for v in data["inputs"].values()):
+        raise RuntimeError("Incomplete scene or input stream")
+    frames = data["frames"]
+    stats = interval_stats(frames, start, frames[-1])
+    for event, rows in data["inputs"].items():
+        values = [*summarize(rows), *stats]
+        yield [pair, header.name, hz, event, count, *(round(v, 3) for v in values)]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("headers", type=Path, nargs="+")
+    parser.add_argument("--hz", type=int, choices=(120, 240, 288), default=240)
+    parser.add_argument("--count", type=int, default=60)
+    args = parser.parse_args()
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(["pair", "header", "target", "event", "count", "dispatch_ms", "wait_ms",
+                     "total_ms", "p95_ms", "raf_hz", "low_hz", "p99_ms", "peak_ms", "over8", "over16"])
+    with LoopbackServer(("127.0.0.1", 0), Page) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/orbit"
+            for pair in range(1, 4):
+                for header in args.headers if pair % 2 else reversed(args.headers):
+                    writer.writerows(measure(url, header, pair, args.hz, args.count))
+                    sys.stdout.flush()
+        finally:
+            server.shutdown()
+            thread.join()

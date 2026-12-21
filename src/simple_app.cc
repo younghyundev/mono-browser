@@ -1008,28 +1008,32 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
           // Store timing only. Never read or retain the pressed key.
           // One bin per displayed tenth of a millisecond, including 1000 ms.
           const bins=new Uint32Array(10001);
-          let previous, start, count=0, peak=0, input, dispatch, inputTime=0;
+          let previous, start, count=0, peak=0, input, dispatch, inputTime=0, inputKind;
           function reset(t){
             bins.fill(0,0,Math.round(peak*10)+1);
             count=peak=0;
             start=t;
           }
           function onInput(event){
-            if(event.repeat || !event.isTrusted || event.target.isContentEditable ||
+            if(event.repeat || event.isComposing || !event.isTrusted || event.target.isContentEditable ||
                /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName))return;
+            const kind=event.type==='mousedown' ? 'Mouse' : 'Key';
             const stamp=event.timeStamp, arrival=performance.now();
             if(!Number.isFinite(stamp) || stamp>arrival)return;
             requestAnimationFrame(()=>{
+              inputKind=kind;
               inputTime=performance.now();
               input=inputTime-stamp;
               dispatch=arrival-stamp;
             });
           }
           addEventListener('keydown',onInput,{capture:true,passive:true});
+          addEventListener('mousedown',onInput,{capture:true,passive:true});
           function cleanup(){
             hud.remove();
             document.removeEventListener('fullscreenchange',move);
             removeEventListener('keydown',onInput,true);
+            removeEventListener('mousedown',onInput,true);
             removeEventListener('pagehide',cleanup);
           }
           addEventListener('pagehide',cleanup);
@@ -1050,7 +1054,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
               const p95=bin/10;
               const rate=Math.round(count*1000/(t-start));
               const latency=input>=0 && t-inputTime<3000 ?
-                '   Key→rAF '+input.toFixed(1)+' ms (DOM '+dispatch.toFixed(1)+
+                '   '+inputKind+'→rAF '+input.toFixed(1)+' ms (DOM '+dispatch.toFixed(1)+
                 ' + Wait '+(input-dispatch).toFixed(1)+')' : '';
               hud.textContent=rate+' rAF/s   P95 '+p95.toFixed(1)+' ms   Max '+
                 peak.toFixed(1)+' ms'+latency;

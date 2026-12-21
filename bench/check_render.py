@@ -83,6 +83,9 @@ def check_density(call):
         call("Input.dispatchMouseEvent", type=kind, x=530, y=24, button="left", clickCount=1)
     if evaluate("window.testClick") != [530, 24, False]:
         raise RuntimeError("Click coordinates changed or HUD blocked input")
+    time.sleep(1.2)
+    if not evaluate("document.getElementById('__mono_frame_meter').textContent.includes('Mouse→rAF')"):
+        raise RuntimeError("Mouse timing missing after click")
 
 
 def check_auto(call):

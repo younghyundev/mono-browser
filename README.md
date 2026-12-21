@@ -10,7 +10,7 @@ Enter a game URL in the address bar and press Enter. URLs without a scheme use H
 
 On macOS, **이동** contains address selection (⌘L), opening the entered address, Back (⌘[), Reload (⌘R), **라이브러리**, and adding or removing favorites (⌘D). **보기** contains fullscreen (F11), compact and restore, the performance HUD, mute (⇧⌘M), and the start screen. **게임** contains rendering modes, V8 settings, scale controls, Pace settings, memory collection, and Orbit.
 
-On Windows, use **Library**, **Save**, and **Remove** to manage game URLs on this device. **HUD** shows the top document’s rAF rate, P95 and longest interval, and time from the latest key event to the next callback, updated every second. **Mute** toggles game audio. **Orbit** opens an offline WebGL 2 benchmark. F11 toggles fullscreen and hides the toolbar. Mac keyboard settings may require Fn + F11.
+On Windows, use **Library**, **Save**, and **Remove** to manage game URLs on this device. **HUD** shows the top document’s rAF rate, P95 and longest interval, and time from the latest key or mouse button press to the next callback, updated every second. **Mute** toggles game audio. **Orbit** opens an offline WebGL 2 benchmark. F11 toggles fullscreen and hides the toolbar. Mac keyboard settings may require Fn + F11.
 
 On macOS, choose **보기 → 시작 화면** and select **흑백 광선** (default), **붉은 서킷**, or **푸른 크롬**. The start screen changes immediately, or when you open **이동 → 라이브러리** during a game. The selection persists across restarts and saved favorites appear below the image.
 
@@ -42,7 +42,7 @@ In a normal window choose **보기 → 작은 창 (864 × 486)** on macOS or **C
 
 ### HUD and experimental controls
 
-The HUD’s **Key→rAF** is the time from the latest key input event to the next update callback. **DOM** measures from the event timestamp to the page’s HUD listener and **Wait** measures from that listener to the next callback. Values are milliseconds and independent rounding can make their sum differ by 0.1 ms. Physical keyboard and monitor latency are excluded. Input values are not saved and events from text fields are excluded. Long frames over 33.33 ms are shown in orange. See the [Sync 1x input latency experiment](bench/key-latency.md).
+The HUD shows the time from the latest key press (**Key→rAF**) or mouse button press (**Mouse→rAF**) to the next update callback. **DOM** measures from the event timestamp to the page’s HUD listener and **Wait** measures from that listener to the next callback. Values are milliseconds and independent rounding can make their sum differ by 0.1 ms. Physical keyboard, mouse and monitor latency are excluded. Input values are not saved and events from text fields are excluded. Long frames over 33.33 ms are shown in orange. See the [Sync 1x input latency experiment](bench/key-latency.md).
 
 On macOS, pause the game before choosing **게임 → 메모리 회수 요청 (일시정지 권장)**. It requests one garbage collection from the current page and does not pause the game. In a [memory test](bench/kart-resident.md), update callbacks stopped for about 106 ms and memory savings diminished over time.
 
@@ -70,7 +70,7 @@ Pace adjusts animation callbacks on the main page. Actual display rates vary. Ga
 | Shift+F8 | Pace 240 | 240 |
 | Shift+F9 | Pace 288 (experimental) | 288 |
 
-Select the active mode again to turn it off. Switching targets takes effect immediately. Reloading restores saved Pace settings or turns Pace off if none are saved. All three modes bring the next callback forward on key presses and releases.
+Select the active mode again to turn it off. Switching targets takes effect immediately. Reloading restores saved Pace settings or turns Pace off if none are saved. All three modes bring the next callback forward when you press or release a key or mouse button. Mouse movement does not trigger this behavior. See [keyboard and mouse timing](bench/pace-input.md).
 
 ## Orbit benchmark
 

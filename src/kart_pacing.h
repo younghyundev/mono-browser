@@ -30,13 +30,15 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
       else wake();
     }
 
-    // Let the next native tick serve a keyboard input, leaving some space
-    // between batches even if several keys change in quick succession.
+    // Prioritize discrete button changes, never continuous pointer motion.
+    // Several events in one batch share the same earliest deadline.
     function prioritize(event) {
       if (!event.isTrusted || event.repeat || event.isComposing ||
           event.target?.isContentEditable ||
           event.target?.matches?.('input, textarea, select')) return;
-      deadline = Math.min(deadline, last + inputSpacing);
+      const earliest = last + inputSpacing;
+      if (deadline <= earliest) return;
+      deadline = earliest;
       if (timer !== null) {
         clearTimeout(timer);
         schedule();
@@ -108,7 +110,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
         clearTimeout(timer);
         wake();
       }
-      for (const type of ['keydown', 'keyup']) {
+      for (const type of ['keydown', 'keyup', 'mousedown', 'mouseup']) {
         if (!wasEnabled) window.addEventListener(type, prioritize, true);
         else if (!enabled) window.removeEventListener(type, prioritize, true);
       }
