@@ -1,0 +1,38 @@
+import unittest
+
+from v8_gc import collections, summarize
+
+
+class GCReport(unittest.TestCase):
+    def setUp(self):
+        sample = dict(renderer=2048, processes=2, heap=2**20)
+        self.trace = dict(frames=[t for t in range(-9800, 701, 4) if not 100 < t < 120],
+                          latency=[[1, 2]] * 5, fallback=None, pre=sample, post=sample,
+                          limit=4192 * 2**20, gc=[[100, 13, "MajorGC"], [105, 2, "MinorGC"],
+                                                [113, 2, "MajorGC"], [619, 4, "MinorGC"]])
+
+    def test_nested_spans_and_one_slow_gap(self):
+        row = summarize(self.trace)
+        self.assertEqual(row["gc_ms"], 16)
+        self.assertEqual(row["major_count"], 2)
+        self.assertEqual(row["major_peak_ms"], 13)
+        self.assertEqual(row["minor_peak_ms"], 2)
+        self.assertEqual(row["slow_with_major"], 1)
+        self.assertEqual(row["over_16_67ms"], 1)
+        self.assertEqual(row["renderer_mib"], 2)
+        self.assertEqual(row["js_used_mib"], 1)
+
+    def test_boundaries_and_no_major(self):
+        row = summarize(dict(self.trace, gc=[[-9701, 2, "MinorGC"], [620, 2, "MajorGC"]]))
+        self.assertEqual(row["gc_ms"], 1)
+        self.assertEqual(row["major_count"], 0)
+        self.assertEqual(row["major_peak_ms"], 0)
+
+    def test_invalid_trace(self):
+        for events in ([], [[0, -1, "MinorGC"]], [[0, 2, "unknown"]],
+                       [[float("nan"), 1, "MajorGC"]]):
+            with self.assertRaises(ValueError):
+                collections(events, 0, 620)
+        for change in (dict(limit=-1), dict(post=dict(self.trace["post"], processes=3))):
+            with self.assertRaises(ValueError):
+                summarize(dict(self.trace, **change))
