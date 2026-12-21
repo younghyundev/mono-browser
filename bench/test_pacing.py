@@ -1,6 +1,6 @@
 import unittest
 
-from pacing import metrics, release_metrics, scheduler_metrics
+from pacing import interval_stats, segment_rows, metrics, release_metrics, scheduler_metrics
 
 
 class PacingTests(unittest.TestCase):
@@ -23,6 +23,18 @@ class PacingTests(unittest.TestCase):
         self.trace["frames"] = [-9500, -9000, -8900, -4700, *range(0, 610, 5), 620]
         self.assertAlmostEqual(metrics(self.trace)[2], 2000 / (15 + 5))
 
+    def test_percentile_and_low_use_boundary_gaps(self):
+        # 98 complete 4 ms intervals and two longer intervals crossing the edges.
+        times = [-9, *range(1, 394, 4), 413]
+        self.assertEqual(interval_stats(times, 0, 395), [250, 50, 10, 20, 2, 1])
+
+    def test_segment_report_keeps_input_medians_run_wide(self):
+        self.trace.update(frames=list(range(-9800, 700, 5)), releases=[[1, 2]] * 4)
+        rows = segment_rows(self.trace)
+        self.assertEqual([r[0] for r in rows], ["drive", "drift", "boost"])
+        for row in rows:
+            self.assertEqual(row[1:], [200, 200, 5, 5, 0, 0, 3, 2, 2, 1])
+
     def test_incomplete(self):
         self.trace["latency"].pop()
         with self.assertRaises(ValueError):
@@ -35,7 +47,7 @@ class PacingTests(unittest.TestCase):
         self.assertEqual(release_metrics(self.trace), [4.5, 2, 3.5])
 
     def test_invalid_release_trace(self):
-        for data in ([[1, 3]] * 3, [[2, 1]] * 4, [[1, float("nan")]] * 4):
+        for data in (None, [None] * 4, [[True, 2]] * 4, [[1, 3]] * 3, [[2, 1]] * 4, [[1, float("nan")]] * 4):
             self.trace["releases"] = data
             with self.assertRaises(ValueError):
                 release_metrics(self.trace)

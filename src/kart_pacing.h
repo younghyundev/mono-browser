@@ -9,7 +9,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired) => {
     const raf = window.requestAnimationFrame;
     const cancel = window.cancelAnimationFrame;
     const pending = new Map();
-    let period = 0;
+    let period = 0, inputSpacing = 1.5;
     let last = -Infinity, enabled = false, queued = false, deadline = 0, serial = 0xffffffff;
 
     let skipped = false, stalls = 0, delayed = false, timer = null;
@@ -31,7 +31,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired) => {
       if (!event.isTrusted || event.repeat || event.isComposing ||
           event.target?.isContentEditable ||
           event.target?.matches?.('input, textarea, select')) return;
-      deadline = Math.min(deadline, last + 1.5);
+      deadline = Math.min(deadline, last + inputSpacing);
       if (timer !== null) {
         clearTimeout(timer);
         schedule();
@@ -89,6 +89,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired) => {
       enabled = desired ?? (!enabled || period !== 1000 / hz);
       if (enabled === wasEnabled && (!enabled || period === 1000 / hz)) return enabled;
       period = 1000 / hz;
+      inputSpacing = hz === 288 ? 1 : 1.5;
       deadline = 0;
       last = -Infinity;
       skipped = delayed = false;

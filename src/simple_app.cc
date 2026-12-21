@@ -322,26 +322,40 @@ class KartKeys : public CefKeyboardHandler {
  public:
   int pace = 0;
 
+  static int Rate(int command) {
+    switch (command) {
+      case Pace120: return 120;
+      case Pace240: return 240;
+      case Pace288: return 288;
+      default: return 0;
+    }
+  }
+
   void Toggle(CefRefPtr<CefFrame> frame, int hz) {
     pace = pace == hz ? 0 : hz;
-    frame->ExecuteJavaScript(std::string(kToggleKartPacing) +
-                             (hz == 120 ? "(120," : "(240,") + (pace ? "true)" : "false)"), {}, 0);
+    frame->ExecuteJavaScript(std::string(kToggleKartPacing) + "(" +
+                             std::to_string(hz) + (pace ? ",true)" : ",false)"), {}, 0);
   }
 
   bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
                      CefEventHandle, bool*) override {
     constexpr int modifiers = EVENTFLAG_SHIFT_DOWN | EVENTFLAG_CONTROL_DOWN |
                               EVENTFLAG_ALT_DOWN | EVENTFLAG_COMMAND_DOWN;
-    const bool pace120 = event.windows_key_code == 0x76;  // F7
-    if ((!pace120 && event.windows_key_code != 0x77) ||  // F8
-        (event.modifiers & modifiers) != EVENTFLAG_SHIFT_DOWN ||
+    int command;
+    switch (event.windows_key_code) {
+      case 0x76: command = Pace120; break;  // F7
+      case 0x77: command = Pace240; break;  // F8
+      case 0x78: command = Pace288; break;  // F9
+      default: return false;
+    }
+    if ((event.modifiers & modifiers) != EVENTFLAG_SHIFT_DOWN ||
         event.focus_on_editable_field)
       return false;
     auto frame = browser->GetMainFrame();
     if (!frame || !frame->IsValid() || !frame->GetURL().ToString().starts_with("https://kartweb.app/"))
       return false;
     if (event.type == KEYEVENT_RAWKEYDOWN && !(event.modifiers & EVENTFLAG_IS_REPEAT))
-      Toggle(frame, pace120 ? 120 : 240);
+      Toggle(frame, Rate(command));
     return true;
   }
  private:
@@ -655,10 +669,11 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         break;
       }
       case Pace120:
+      case Pace288:
       case Pace240: {
         auto keys = client_->keys();
         state.enabled = keys && browser->GetMainFrame()->GetURL().ToString().starts_with("https://kartweb.app/");
-        state.checked = state.enabled && keys->pace == (command == Pace120 ? 120 : 240);
+        state.checked = state.enabled && keys->pace == KartKeys::Rate(command);
         break;
       }
     }
@@ -691,9 +706,10 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         address_->SelectAll(false);
         break;
       case Pace120:
+      case Pace288:
       case Pace240:
         if (client_->keys() && frame->GetURL().ToString().starts_with("https://kartweb.app/")) {
-          client_->keys()->Toggle(frame, command == Pace120 ? 120 : 240);
+          client_->keys()->Toggle(frame, KartKeys::Rate(command));
           view_->RequestFocus();
         }
         break;

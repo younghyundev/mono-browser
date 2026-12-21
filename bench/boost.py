@@ -49,11 +49,15 @@ def keydowns(trace):
     rows = trace.get("latency")
     if not isinstance(rows, list) or len(rows) != 5:
         raise ValueError("Expected five keydown samples")
+    return validate_timings(rows)
+
+
+def validate_timings(rows):
     for pair in rows:
         if (not isinstance(pair, (list, tuple)) or len(pair) != 2 or
                 not all(type(t) in (float, int) and math.isfinite(t) for t in pair)
                 or not 0 <= pair[0] <= pair[1]):
-            raise ValueError("Invalid keydown timing")
+            raise ValueError("Invalid input timing")
     return rows
 
 

@@ -190,6 +190,25 @@ assert.equal(listeners.size, 0);
 
 context.location.origin = 'https://kartweb.app';
 const setPace = vm.runInContext(script, context);
+setPace(288, true);
+request(sample);
+tick(500);
+request(sample);
+// First deadline uses the 75% recovery floor, then advances by 1000/288 ms.
+tick(502.6);
+assert.equal(calls.at(-1), 500);
+tick(502.7);
+request(sample);
+tick(506);
+assert.equal(calls.at(-1), 502.7);
+tick(506.1);
+assert.equal(calls.at(-1), 506.1);
+request(sample);
+listeners.get('keydown')({isTrusted:true});
+tick(507);
+assert.equal(calls.at(-1), 506.1);
+tick(507.1);
+assert.equal(calls.at(-1), 507.1);
 setPace(120, true);
 setPace(120, true);
 assert.equal(listeners.size, 2);
