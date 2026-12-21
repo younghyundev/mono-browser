@@ -4,7 +4,7 @@ import shutil
 import unittest
 from unittest.mock import patch
 
-from check_render import temporary_profile
+from run import temporary_profile
 
 
 class ProfileTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class ProfileTests(unittest.TestCase):
                 raise OSError(errno.ENOTEMPTY, "helper still writing")
             remove(path)
 
-        with patch("check_render.shutil.rmtree", side_effect=late_write):
+        with patch("run.shutil.rmtree", side_effect=late_write):
             with self.assertRaisesRegex(RuntimeError, "Renderer crashed"):
                 with temporary_profile() as profile:
                     raise RuntimeError("Renderer crashed")
@@ -27,7 +27,7 @@ class ProfileTests(unittest.TestCase):
         self.assertFalse(Path(profile).exists())
 
     def test_other_cleanup_errors_propagate(self):
-        with patch("check_render.shutil.rmtree", side_effect=PermissionError) as remove:
+        with patch("run.shutil.rmtree", side_effect=PermissionError) as remove:
             with self.assertRaises(PermissionError):
                 with temporary_profile() as profile:
                     self.addCleanup(Path(profile).rmdir)

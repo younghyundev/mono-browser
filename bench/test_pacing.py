@@ -8,6 +8,12 @@ class PacingTests(unittest.TestCase):
         self.trace = dict(frames=[-9500, -9000, -8900, -4700, -10, 10, 15, 20, 620, 630],
                           latency=[[1, n] for n in range(1, 6)])
 
+    def test_invalid_keydown_timing(self):
+        for pair in ([3, 2], [True, 2], [1, float("nan")], None, [-1, 2]):
+            self.trace["latency"][0] = pair
+            with self.assertRaises(ValueError):
+                metrics(self.trace)
+
     def test_boundaries_and_slowest(self):
         _, _, low, peak, over8, over16, key = metrics(self.trace)
         self.assertEqual((peak, over8, over16, key), (600, 2, 2, 3))

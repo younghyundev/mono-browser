@@ -45,6 +45,18 @@ def longest_slow_run(times, start, end, budget):
     return longest
 
 
+def keydowns(trace):
+    rows = trace.get("latency")
+    if not isinstance(rows, list) or len(rows) != 5:
+        raise ValueError("Expected five keydown samples")
+    for pair in rows:
+        if (not isinstance(pair, (list, tuple)) or len(pair) != 2 or
+                not all(type(t) in (float, int) and math.isfinite(t) for t in pair)
+                or not 0 <= pair[0] <= pair[1]):
+            raise ValueError("Invalid keydown timing")
+    return rows
+
+
 def summarize(traces, stream, budget=None):
     writer = csv.writer(stream, lineterminator="\n")
     extra = [] if budget is None else ["budget_ms", "longest_slow_run_ms"]
@@ -52,10 +64,7 @@ def summarize(traces, stream, budget=None):
                      "run_dispatch_ms", "run_key_to_raf_ms", *extra])
     for path in traces:
         trace = json.loads(path.read_text())
-        samples = trace["latency"]
-        if len(samples) != 5 or any(len(x) != 2 or not all(
-                math.isfinite(t) and t >= 0 for t in x) for x in samples):
-            raise ValueError(f"invalid input timings in {path.name}")
+        samples = keydowns(trace)
         inputs = [median(column) for column in zip(*samples)]
         for name, window in WINDOWS.items():
             values = [*segment(trace["frames"], *window), *inputs]

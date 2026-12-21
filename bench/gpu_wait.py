@@ -11,7 +11,7 @@ from pathlib import Path
 from statistics import median
 import sys
 
-from boost import WINDOWS, longest_slow_run, segment
+from boost import WINDOWS, keydowns, longest_slow_run, segment
 
 
 def wait_metrics(events, start, end):
@@ -76,7 +76,7 @@ def report(paths, stream):
         _, peak = segment(frames, *window)
         values = [*wait_metrics(data["events"], *window), peak,
                   longest_slow_run(frames, *window, 8.33),
-                  median(pair[1] for pair in data["latency"]),
+                  median(pair[1] for pair in keydowns(data)),
                   *webgl_overlap(data["events"], *window)]
         writer.writerow([path.stem, *(round(v, 3) if v is not None else "" for v in values)])
 

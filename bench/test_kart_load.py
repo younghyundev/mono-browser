@@ -20,7 +20,7 @@ class LoadTests(unittest.TestCase):
         self.assertEqual(summarize(self.trace)[-5:], [None, None, None, 3, 2])
 
     def test_bad_counter_or_clock(self):
-        for samples in ([], [[0, 1], [9, 1]], [[0, 4], [5, 2], [10, 7]],
+        for samples in ([], [[0, True], [9, 42]], [[0, 1], [9, 1]], [[0, 4], [5, 2], [10, 7]],
                         [[0, 1], [0, 2], [9, 3]], [[0, 1], [8, 2]],
                         [[0, 1], [float("nan"), 2]]):
             with self.assertRaises(ValueError):

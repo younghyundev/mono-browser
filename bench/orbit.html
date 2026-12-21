@@ -36,7 +36,13 @@ const $=s=>document.querySelector(s);
 const native=location.protocol==='data:' && location.hash==='#auto';
 const auto=location.protocol==='http:' && location.hostname==='127.0.0.1' && location.pathname.startsWith('/run/');
 const send=data=>native ? console.info('ORBIT_RESULT '+JSON.stringify(data)) : auto && fetch(location.pathname,{method:'POST',body:JSON.stringify(data)});
+let monitor;
+function stopMonitoring(){
+  if(monitor)document.removeEventListener('visibilitychange',monitor);
+  monitor=null;
+}
 function fail(message){
+  stopMonitoring();
   $('#phase').textContent=message;
   $('#run').disabled=false;
   send({error:message});
@@ -138,7 +144,7 @@ function start(){
   $('#run').disabled=true;
   const results=[];
   let interrupted=false;
-  function monitor(){if(document.hidden)interrupted=true}
+  monitor=()=>{if(document.hidden)interrupted=true};
   document.addEventListener('visibilitychange',monitor);
   function stage(index){
     const spec=tests[index];configure(spec);
@@ -146,7 +152,6 @@ function start(){
     const raw=[];
     function tick(t){
       if(interrupted||document.hidden||gl.isContextLost()){
-        document.removeEventListener('visibilitychange',monitor);
         return fail('측정 중단 · 창을 화면에 유지하고 다시 시도하세요.');
       }
       startTime??=t;
@@ -157,18 +162,17 @@ function start(){
         if(prev!==undefined && t>prev)raw.push(t-prev);
         prev=t;
       }
-      if(elapsed-last>=500){
+      if(elapsed-last>=500 && (!(auto||native) || measured===undefined)){
         last=elapsed;
         $('#phase').textContent=(index+1)+'/2 · '+(measured===undefined?'워밍업':'측정 중')+' · '+Math.floor(elapsed/1000)+'s';
         $('#progress').style.width=Math.min(100,50*(index+elapsed/15000))+'%';
-        if(raw.length)display(raw);
       }
       if(measured===undefined||t-measured<12000)return requestAnimationFrame(tick);
       if(!raw.length||gl.getError()!==gl.NO_ERROR)throw Error('유효한 렌더링 결과가 없습니다.');
       results.push({spec,raw});
       display(raw);
       if(index+1<tests.length)return stage(index+1);
-      document.removeEventListener('visibilitychange',monitor);
+      stopMonitoring();
       $('#progress').style.width='100%';
       $('#phase').textContent='완료 · 720p 평균 '+stats(results[0].raw)[0].toFixed(1)+' rAF/s · 아래는 1080p 결과';
       $('#run').disabled=false;

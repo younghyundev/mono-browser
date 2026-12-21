@@ -77,6 +77,13 @@ if mac:
     end = code.index("  // Set the delegate", start)
     main.write_text(code[:start] + "// Create the application on the UI thread.\n"
                     + Path("src/menu.inc").read_text() + code[end:])
+else:
+    main = sample / "cefsimple_win.cc"
+    if "bool ConfigureMonoProfile(CefSettings&);" not in main.read_text():
+        replace(main, "namespace {", "bool ConfigureMonoProfile(CefSettings&);\n\nnamespace {")
+    replace(main, "  CefSettings settings;", """  CefSettings settings{};
+  if (!ConfigureMonoProfile(settings)) return 1;""")
+
 import base64
 scene = base64.b64encode(Path("bench/orbit.html").read_bytes()).decode("ascii")
 (sample / "orbit.h").write_text('constexpr char kOrbit[] = "data:text/html;charset=utf-8;base64,' + scene + '";\n')

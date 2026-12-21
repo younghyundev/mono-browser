@@ -31,7 +31,7 @@ def sign_app(app, identity):
         if link.is_symlink() and str(link.readlink()) == target:
             link.unlink()
 
-    def sign(path, identifier):
+    def sign(path, identifier, child_changed=False):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", identifier):
             raise ValueError(f"Invalid identifier for {path.name}")
         requirement = f'designated => identifier "{identifier}" and certificate leaf = H"{identity}"'
@@ -41,18 +41,21 @@ def sign_app(app, identity):
             ["/usr/bin/codesign", "--verify", "--strict",
              "-R=" + requirement.removeprefix("designated => "), str(path)],
             capture_output=True)
-        if existing.returncode == 0:
-            return
+        if not child_changed and existing.returncode == 0:
+            return False
         subprocess.run(["/usr/bin/codesign", "--force", "--timestamp=none",
                         "--sign", identity, "--identifier", identifier,
                         "-r=" + requirement, str(path)], check=True)
 
+        return True
+
+    changed = False
     for library in sorted((version / "Libraries").glob("*.dylib")):
-        sign(library, library.name)
-    sign(cef, bundle_id(version / "Resources/Info.plist"))
+        changed |= sign(library, library.name)
+    changed = sign(cef, bundle_id(version / "Resources/Info.plist"), changed)
     for helper in sorted(frameworks.glob("Mono Browser Helper*.app")):
-        sign(helper, bundle_id(helper / "Contents/Info.plist"))
-    sign(app, APP_ID)
+        changed |= sign(helper, bundle_id(helper / "Contents/Info.plist"))
+    sign(app, APP_ID, changed)
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict",
                     "-R=" + f'identifier "{APP_ID}" and certificate leaf = H"{identity}"',
                     str(app)], check=True)

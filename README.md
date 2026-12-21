@@ -133,7 +133,7 @@ python bench/run.py
 python bench/report.py "$(ls -dt bench/runs/[0-9]* | head -1)"
 ```
 
-실행 순서는 Mono, Chrome, Chrome, Mono, Mono, Chrome입니다. 매번 별도 임시 프로필을 사용하며 두 앱에 동일한 음소거 및 백그라운드 제한 해제 옵션을 부여합니다. Mono는 내장 HTML을 열고 Chrome은 동일한 파일을 임시 루프백 서버에서 읽습니다. 원시 측정 파일은 bench/runs 아래에만 보관하며 Git에서 제외합니다. 비교표는 각각 세 번의 결과에서 지표별 중앙값을 보여줍니다.
+실행 순서는 Mono, Chrome, Chrome, Mono, Mono, Chrome입니다. 매번 별도 임시 프로필을 사용하며 두 앱에 동일한 음소거 및 백그라운드 제한 해제 옵션을 부여합니다. 두 앱 모두 임시 루프백 서버에서 같은 Orbit HTML을 읽고 측정 구간이 끝난 후 통계를 계산합니다. 원시 측정 파일은 bench/runs 아래에만 보관하며 Git에서 제외합니다. 비교표는 각각 세 번의 결과에서 지표별 중앙값을 보여줍니다.
 
 ### 고정 뷰포트 픽셀 검사
 

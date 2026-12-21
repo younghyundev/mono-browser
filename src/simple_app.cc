@@ -10,6 +10,7 @@
 #include "tests/cefsimple/kart_pacing.h"
 #include "include/cef_devtools_message_observer.h"
 #include <cstdlib>
+#include <cstdio>
 #include "include/cef_path_util.h"
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_box_layout.h"
@@ -44,9 +45,16 @@ std::string WebURL(std::string text) {
 }
 
 std::filesystem::path DataDirectory() {
-  if (const char* test = std::getenv("MONO_TEST_PROFILE")) {
-    if (std::filesystem::path(test).is_absolute())
-      return std::filesystem::path(test);
+#if defined(OS_WIN)
+  if (const auto* test = _wgetenv(L"MONO_TEST_PROFILE")) {
+#else
+  if (const auto* test = std::getenv("MONO_TEST_PROFILE")) {
+#endif
+    const std::filesystem::path profile(test);
+    if (!profile.is_absolute()) return {};
+    std::error_code ec;
+    std::filesystem::create_directories(profile, ec);
+    return ec ? std::filesystem::path{} : profile;
   }
   // Resolve before CEF's path service is initialized at process startup.
 #if defined(OS_MAC)
@@ -58,6 +66,7 @@ std::filesystem::path DataDirectory() {
   const DWORD length = GetEnvironmentVariableW(L"APPDATA", path, 32768);
   if (!length || length >= 32768) return {};
   auto folder = std::filesystem::path(path) / "Mono Browser";
+  if (!folder.is_absolute()) return {};
 #else
   CefString base;
   if (!CefGetPath(PK_USER_DATA, base)) return {};
@@ -216,11 +225,19 @@ class DensityController : public CefDevToolsMessageObserver {
     pending_ = 0;
     policy_ = {};
     mode_ = mode;
+    if (mode == Automatic && !registration_) {
+      registration_ = browser->GetHost()->AddDevToolsMessageObserver(this);
+      if (!registration_) mode_ = Native;
+    }
     Apply(browser);
     if (mode_ == Automatic) Sample(browser);
   }
 
   void Pause() { pending_ = 0; }
+  void Stop() {
+    Pause();
+    registration_ = nullptr;
+  }
 
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int id,
                               bool success, const void* data, size_t size) override {
@@ -280,6 +297,7 @@ class DensityController : public CefDevToolsMessageObserver {
             "requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))",
             "", 1);
     }
+    if (mode_ != Automatic) registration_ = nullptr;
     auto view = CefBrowserView::GetForBrowser(browser);
     auto window = view ? view->GetWindow() : nullptr;
     if (!window || !window->GetViewForID(Density)) return;
@@ -293,6 +311,7 @@ class DensityController : public CefDevToolsMessageObserver {
   }
 
   std::chrono::steady_clock::time_point started_;
+  CefRefPtr<CefRegistration> registration_;
   AdaptiveDensity policy_;
   Mode mode_ = Native;
   int pending_ = 0;
@@ -306,7 +325,7 @@ class KartKeys : public CefKeyboardHandler {
   void Toggle(CefRefPtr<CefFrame> frame, int hz) {
     pace = pace == hz ? 0 : hz;
     frame->ExecuteJavaScript(std::string(kToggleKartPacing) +
-                             (hz == 120 ? "(120)" : "(240)"), {}, 0);
+                             (hz == 120 ? "(120," : "(240,") + (pace ? "true)" : "false)"), {}, 0);
   }
 
   bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
@@ -319,7 +338,7 @@ class KartKeys : public CefKeyboardHandler {
         event.focus_on_editable_field)
       return false;
     auto frame = browser->GetMainFrame();
-    if (!frame || !frame->GetURL().ToString().starts_with("https://kartweb.app/"))
+    if (!frame || !frame->IsValid() || !frame->GetURL().ToString().starts_with("https://kartweb.app/"))
       return false;
     if (event.type == KEYEVENT_RAWKEYDOWN && !(event.modifiers & EVENTFLAG_IS_REPEAT))
       Toggle(frame, pace120 ? 120 : 240);
@@ -411,7 +430,15 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     layout.horizontal = false;
     auto column = window->SetToBoxLayout(layout);
     auto bar = CefPanel::CreatePanel(this);
+#if !defined(OS_MAC)
+    // Separate navigation from game controls so Compact keeps a usable address field.
+    auto toolbar = CefPanel::CreatePanel(this);
+    toolbar->SetID(Toolbar);
+    toolbar->SetToBoxLayout(layout);
+    toolbar->AddChildView(bar);
+#else
     bar->SetID(Toolbar);
+#endif
     layout.horizontal = true;
     layout.inside_border_insets = CefInsets(7, 10, 7, 10);
     layout.between_child_spacing = 4;
@@ -440,6 +467,11 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
 #if !defined(OS_MAC)
     add(Open, "Play");
     add(Save, "Save");
+    bar = CefPanel::CreatePanel(this);
+    layout.inside_border_insets = CefInsets(0, 10, 7, 10);
+    bar->SetToBoxLayout(layout);
+    bar->SetBackgroundColor(kPaper);
+    toolbar->AddChildView(bar);
     add(Mode, ModeLabel(ActiveMode()));
     bar->GetViewForID(Mode)->AsButton()->SetTooltipText(
         "화면 동기화 / 제한 해제 전환 · 앱을 완전히 종료하고 다시 열면 적용됩니다.");
@@ -456,8 +488,10 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     add(Benchmark, "Orbit");
     add(Audio, "Mute");
     add(Focus, "F11");
-#endif
+    window->AddChildView(toolbar);
+#else
     window->AddChildView(bar);
+#endif
     auto start = Home();
     auto flags = CefCommandLine::GetGlobalCommandLine();
     if (flags->HasSwitch("url")) {
@@ -484,8 +518,10 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
   }
 
   void OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool completed) override {
-    if (!completed) return;
-    window->GetViewForID(Toolbar)->SetVisible(!window->IsFullscreen());
+    if (!completed || !view_ || !window) return;
+    auto toolbar = window->GetViewForID(Toolbar);
+    if (!toolbar) return;
+    toolbar->SetVisible(!window->IsFullscreen());
     window->Layout();
     view_->RequestFocus();
   }
@@ -500,10 +536,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     auto browser = view_->GetBrowser();
     if (!browser) return;
     auto next = density_->mode() == requested ? DensityController::Native : requested;
-    if (next == DensityController::Automatic && !registration_)
-      registration_ = browser->GetHost()->AddDevToolsMessageObserver(density_);
     density_->Set(browser, next);
-    if (next != DensityController::Automatic) registration_ = nullptr;
     view_->RequestFocus();
   }
 
@@ -533,13 +566,16 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
   }
 
   void Navigate() {
+    auto browser = view_ ? view_->GetBrowser() : nullptr;
+    auto frame = browser ? browser->GetMainFrame() : nullptr;
+    if (!address_ || !frame || !frame->IsValid()) return;
     auto url = WebURL(address_->GetText().ToString());
     if (url.empty()) {
       address_->SelectAll(false);
       address_->RequestFocus();
       return;
     }
-    view_->GetBrowser()->GetMainFrame()->LoadURL(url);
+    frame->LoadURL(url);
     view_->RequestFocus();
   }
 
@@ -637,7 +673,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     if (!view_ || !view_->GetBrowser() || !view_->GetWindow()) return;
     auto browser = view_->GetBrowser();
     auto frame = browser->GetMainFrame();
-    if (!frame) return;
+    if (!client_ || !frame || !frame->IsValid()) return;
     auto window = view_->GetWindow();
     switch (command) {
 #if defined(OS_MAC)
@@ -645,6 +681,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         const bool enable = !LargeHeapSelected();
         std::ofstream file(HeapPath());
         file << (enable ? "64" : "default") << '\n';
+        file.close();
+        if (!file) std::fputs("Mono: failed to save V8 setting\n", stderr);
         break;
       }
 #endif
@@ -674,6 +712,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
                  next == RenderMode::Uncapped1x ? "uncapped-1x" :
                  next == RenderMode::Uncapped ? "uncapped" : "sync") << '\n';
         file.close();
+        if (!file) std::fputs("Mono: failed to save rendering mode\n", stderr);
         std::string label = ModeLabel(next);
         if (next != ActiveMode()) label += " (재시작)";
         if (button) button->AsLabelButton()->SetText(file ? label : "Error");
@@ -701,16 +740,18 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         std::ofstream file(SavePath());
         for (const auto& item : saved) file << item << '\n';
         file.close();
+        if (!file) std::fputs("Mono: failed to save favorites\n", stderr);
         if (button) button->AsLabelButton()->SetText(!file ? "Error" :
                                         saved.count(url) ? "Remove" : "Save");
         break;
       }
       case Meter:
         client_->hud = !client_->hud;
-        frame->ExecuteJavaScript(R"JS((()=>{
+        frame->ExecuteJavaScript(std::string(R"JS((show=>{
           const id='__mono_frame_meter';
           const old=document.querySelector('[data-mono-meter]');
-          if(old){old.remove();return}
+          if(!show){old?.remove();return}
+          if(old)return;
           const hud=document.createElement('div');
           hud.id=id;hud.dataset.monoMeter='1';
           hud.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:8px 12px;background:#151812;color:#e3ffbd;z-index:2147483647;font:600 13px monospace;pointer-events:none';
@@ -740,12 +781,15 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
             });
           }
           addEventListener('keydown',onInput,{capture:true,passive:true});
+          function cleanup(){
+            hud.remove();
+            document.removeEventListener('fullscreenchange',move);
+            removeEventListener('keydown',onInput,true);
+            removeEventListener('pagehide',cleanup);
+          }
+          addEventListener('pagehide',cleanup);
           function tick(t){
-            if(!hud.isConnected){
-              document.removeEventListener('fullscreenchange',move);
-              removeEventListener('keydown',onInput,true);
-              return;
-            }
+            if(!hud.isConnected)return cleanup();
             if(previous===undefined || t-previous>1000){
               reset(t);
             }else if(t>previous){
@@ -771,7 +815,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
             requestAnimationFrame(tick);
           }
           requestAnimationFrame(tick);
-        })())JS", "", 1);
+        }))JS") + (client_->hud ? "(true)" : "(false)"), "", 1);
         view_->RequestFocus();
         break;
     }
@@ -783,8 +827,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
   }
   void OnWindowDestroyed(CefRefPtr<CefWindow>) override {
     if (current_shell == this) current_shell = nullptr;
-    density_->Pause();
-    registration_ = nullptr;
+    density_->Stop();
     client_ = nullptr;
     view_ = nullptr;
     address_ = nullptr;
@@ -797,7 +840,6 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
   }
  private:
   CefRefPtr<DensityController> density_ = new DensityController();
-  CefRefPtr<CefRegistration> registration_;
   CefRect restore_bounds_;
   CefRefPtr<CefBrowserView> view_;
   CefRefPtr<GameClient> client_;
@@ -817,6 +859,17 @@ void mono::Perform(int command) {
   if (current_shell && current_shell->State(command).enabled)
     current_shell->Execute(command);
 }
+
+#if defined(OS_WIN)
+bool ConfigureMonoProfile(CefSettings& settings) {
+  auto root = DataDirectory();
+  if (root.empty()) return false;
+  if (!std::getenv("MONO_TEST_PROFILE")) root /= "CEF";
+  CefString(&settings.root_cache_path) = root.wstring();
+  CefString(&settings.cache_path) = root.wstring();
+  return true;
+}
+#endif
 
 SimpleApp::SimpleApp() = default;
 void SimpleApp::OnBeforeCommandLineProcessing(

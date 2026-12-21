@@ -2,7 +2,7 @@
 
 // Per-document experiment. Keep Chromium's scheduling for background tabs,
 // preserve callback timestamps and never issue catch-up bursts after a stall.
-constexpr char kToggleKartPacing[] = R"PACE((target => {
+constexpr char kToggleKartPacing[] = R"PACE(((target, desired) => {
   if (location.origin !== 'https://kartweb.app') return;
   const key = Symbol.for('mono.kart.pacing');
   if (!window[key]) {
@@ -84,9 +84,10 @@ constexpr char kToggleKartPacing[] = R"PACE((target => {
       if (!pending.delete(id >>> 0)) cancel.call(window, id);
     }
 
-    window[key] = hz => {
+    window[key] = (hz, desired) => {
       const wasEnabled = enabled;
-      enabled = !enabled || period !== 1000 / hz;
+      enabled = desired ?? (!enabled || period !== 1000 / hz);
+      if (enabled === wasEnabled && (!enabled || period === 1000 / hz)) return enabled;
       period = 1000 / hz;
       deadline = 0;
       last = -Infinity;
@@ -104,8 +105,11 @@ constexpr char kToggleKartPacing[] = R"PACE((target => {
       window.cancelAnimationFrame = enabled || pending.size ? remove : cancel;
       return enabled;
     };
+    window.addEventListener('pagehide', () => {
+      if (enabled) window[key](240, false);
+    }, true);
   }
-  const active = window[key](target);
+  const active = window[key](target, desired);
   const notice = document.createElement('div');
   notice.textContent = active ? 'Mono · Pace ' + target : 'Mono · Uncapped';
   notice.style.cssText = 'position:fixed;top:12px;left:12px;padding:8px 12px;' +

@@ -44,6 +44,17 @@ class SigningTests(unittest.TestCase):
         self.assertTrue(run.call_args.kwargs["check"])
 
     @patch("sign_macos.subprocess.run")
+    def test_library_change_forces_parent_signatures(self, run):
+        def verify(cmd, **kwargs):
+            stale = "--verify" in cmd and Path(cmd[-1]) == self.lib
+            return subprocess.CompletedProcess(cmd, int(stale))
+
+        run.side_effect = verify
+        sign_app(self.app, "ab" * 20)
+        signs = [Path(c.args[0][-1]) for c in run.call_args_list if "--sign" in c.args[0]]
+        self.assertEqual(signs, [self.lib, self.cef, self.app])
+
+    @patch("sign_macos.subprocess.run")
     def test_existing_signatures_and_validation(self, run):
         run.return_value.returncode = 0
         sign_app(self.app, "ab" * 20)

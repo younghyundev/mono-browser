@@ -7,7 +7,7 @@ from pathlib import Path
 from statistics import median
 import sys
 
-from boost import WINDOWS, segment
+from boost import WINDOWS, keydowns, segment
 
 
 def release_metrics(trace):
@@ -17,8 +17,8 @@ def release_metrics(trace):
     if len(releases) not in (4, 5):
         raise ValueError("Expected four in-run releases and an optional final release")
     up = releases[:4]
-    down = trace["latency"]
-    for row in down + up:
+    down = keydowns(trace)
+    for row in up:
         if len(row) != 2 or not all(math.isfinite(x) for x in row) or not 0 <= row[0] <= row[1]:
             raise ValueError("Invalid input timing")
     return [median(total for _, total in up),
@@ -48,10 +48,7 @@ def metrics(trace):
     gaps = sorted((b - a for a, b in zip(times, times[1:])
                    if b > start and a < end and b > a), reverse=True)
     slow = gaps[:math.ceil(len(gaps) * .01)]
-    inputs = trace["latency"]
-    if len(inputs) != 5 or any(len(row) != 2 or not all(
-            math.isfinite(v) and v >= 0 for v in row) for row in inputs):
-        raise ValueError("Expected five valid keydown samples")
+    inputs = keydowns(trace)
     return [straight, hz, 1000 * len(slow) / sum(slow), peak,
             sum(gap > 1000 / 120 for gap in gaps),
             sum(gap > 1000 / 60 for gap in gaps),

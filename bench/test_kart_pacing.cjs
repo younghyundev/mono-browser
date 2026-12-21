@@ -6,9 +6,11 @@ const queue = new Map();
 let clock = 0, id = 0;
 const errors = [], calls = [];
 const listeners = new Map();
+let pagehide;
 const window = {
   addEventListener(type, fn, capture) {
     assert.equal(capture, true);
+    if (type === 'pagehide') {pagehide = fn; return;}
     assert.equal(listeners.has(type), false);
     listeners.set(type, fn);
   },
@@ -184,4 +186,14 @@ for (const [hz, start] of [[120, 410], [240, 420]]) {
 }
 toggle(240);
 assert.equal(queue.size, 0);
+assert.equal(listeners.size, 0);
+
+context.location.origin = 'https://kartweb.app';
+const setPace = vm.runInContext(script, context);
+setPace(120, true);
+setPace(120, true);
+assert.equal(listeners.size, 2);
+pagehide();
+assert.equal(window.requestAnimationFrame, native.requestAnimationFrame);
+setPace(120, false);
 assert.equal(listeners.size, 0);

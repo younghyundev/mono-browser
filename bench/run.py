@@ -5,7 +5,9 @@ from pathlib import Path
 import secrets
 import subprocess
 import tempfile
-import threading
+import errno
+import shutil
+from contextlib import contextmanager
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -14,6 +16,23 @@ APPS = {
     "Mono": HERE.parent / "build-mac/tests/cefsimple/Release/Mono Browser.app/Contents/MacOS/Mono Browser",
     "Chrome": Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
 }
+
+@contextmanager
+def temporary_profile():
+    profile = tempfile.mkdtemp()
+    try:
+        yield profile
+    finally:
+        # A CEF helper can still flush files briefly after the parent exits.
+        for attempt in range(6):
+            try:
+                shutil.rmtree(profile)
+                break
+            except OSError as exc:
+                if exc.errno != errno.ENOTEMPTY or attempt == 5:
+                    raise
+                time.sleep(.05 * (2 ** attempt))
+
 
 class LoopbackServer(ThreadingHTTPServer):
     # HTTPServer normally resolves a hostname, unnecessary for loopback.
@@ -34,11 +53,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write((HERE / "orbit.html").read_bytes())
+        self.wfile.write(self.server.scene)
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
-        if self.path != self.server.token or not 0 < length <= 500000:
+        if self.path != self.server.token or not 0 < length <= 5_000_000:
             return self.send_error(400)
         payload = json.loads(self.rfile.read(length))
         self.send_response(204)
@@ -46,28 +65,21 @@ class Handler(BaseHTTPRequestHandler):
         self.server.result = payload
 
 def run(app):
-    with tempfile.TemporaryDirectory() as temp, LoopbackServer(("127.0.0.1", 0), Handler) as server:
+    with temporary_profile() as temp, LoopbackServer(("127.0.0.1", 0), Handler) as server:
+        server.scene = (HERE / "orbit.html").read_bytes()
         server.timeout = 0.25
         server.token = "/run/" + secrets.token_urlsafe(24)
         server.result = None
         url = f"http://127.0.0.1:{server.server_port}{server.token}"
-        args = [str(APPS[app]), "--mute-audio", "--disable-backgrounding-occluded-windows",
+        args = [str(APPS[app]), "--mute-audio", "--disable-audio-output", "--disable-backgrounding-occluded-windows",
                 "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
                 "--no-first-run", "--no-default-browser-check"]
         if app == "Mono":
-            args += ["--mono-benchmark", "--use-mock-keychain"]
+            args += ["--url=" + url, "--use-mock-keychain"]
         else:
             args += ["--user-data-dir=" + temp, "--window-size=1280,800", "--app=" + url]
         proc = subprocess.Popen(args, env=dict(os.environ, MONO_TEST_PROFILE=temp),
-                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE if app=="Mono" else subprocess.DEVNULL)
-        def collect():
-            for line in proc.stderr:
-                if line.startswith(b"ORBIT_RESULT "):
-                    server.result = json.loads(line[len(b"ORBIT_RESULT "):])
-                else:
-                    print(line.decode(errors="replace")[:150], flush=True)
-        if proc.stderr:
-            threading.Thread(target=collect,daemon=True).start()
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             end = time.monotonic() + 75
             while not server.result and time.monotonic() < end and proc.poll() is None:
@@ -83,7 +95,6 @@ def run(app):
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
-            time.sleep(1)
 
 if __name__ == "__main__":
     folder = HERE / "runs" / time.strftime("%Y%m%d-%H%M%S")

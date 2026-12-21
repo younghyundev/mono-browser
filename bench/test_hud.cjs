@@ -21,7 +21,8 @@ function tick(t) {clock=t; const work=queue; queue=[]; work.forEach(fn=>fn(t));}
 function key(tag, delay=1) {
   listeners.get('keydown')({isTrusted:true,target:{tagName:tag},timeStamp:clock-delay});
 }
-vm.runInNewContext(script,context);
+const setHud = vm.runInNewContext(script,context);
+setHud(true);
 for(let t=0;t<=990;t+=10)tick(t);
 key('INPUT');tick(1000);
 assert.equal(hud.textContent,'100 rAF/s   P95 10.0 ms   Max 10.0 ms');
@@ -50,6 +51,12 @@ key('CANVAS',NaN);
 key('TEXTAREA');
 for(let i=1;i<=100;i++)tick(10100+i*10);
 assert.match(hud.textContent,/Key→rAF 12\.5 ms \(DOM 2\.5 \+ Wait 10\.0\)/);
-vm.runInNewContext(script,context);tick(11110);
+setHud(true);
+assert.equal(queue.length,1);
+setHud(false);tick(11110);
+setHud(true);
+listeners.get('pagehide')();
+assert.equal(hud.isConnected,false);
+tick(11120);
 assert.equal(queue.length,0);assert.equal(listeners.size,0);
 console.log('HUD timing and cleanup passed');

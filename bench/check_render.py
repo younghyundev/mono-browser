@@ -4,22 +4,19 @@ Optional macOS diagnostic. Install websocket-client into the build venv first.
 The driver uses only its own temporary profiles and loopback DevTools targets.
 """
 import argparse
-import errno
 from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
-import shutil
 import socket
 import statistics
 import subprocess
-import tempfile
 import time
 import urllib.request
 from urllib.parse import urlsplit
 
 import websocket
-from run import APPS, HERE
+from run import APPS, HERE, temporary_profile
 
 CHECK = """
 (() => {
@@ -58,7 +55,7 @@ def check_density(call):
         raise RuntimeError(f"Unexpected device pixel ratio {scale}")
     # Exercise the embedded HUD on Orbit, including pointer pass-through.
     source = (HERE.parent / "src/simple_app.cc").read_text()
-    evaluate(source.split('R"JS(', 1)[1].split(')JS"', 1)[0])
+    evaluate(source.split('R"JS(', 1)[1].split(')JS"', 1)[0] + "(true)")
     for kind in ("rawKeyDown", "keyUp"):
         call("Input.dispatchKeyEvent", type=kind, code="ArrowUp", key="ArrowUp",
              windowsVirtualKeyCode=38, timestamp=time.time())
@@ -129,23 +126,6 @@ def check_auto(call):
 
 
 @contextmanager
-def temporary_profile():
-    profile = tempfile.mkdtemp()
-    try:
-        yield profile
-    finally:
-        # A CEF helper can still flush files briefly after the parent exits.
-        for attempt in range(6):
-            try:
-                shutil.rmtree(profile)
-                break
-            except OSError as exc:
-                if exc.errno != errno.ENOTEMPTY or attempt == 5:
-                    raise
-                time.sleep(.05 * (2 ** attempt))
-
-
-@contextmanager
 def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
                   low_dpr=False, auto_dpr=False, switches=(), probe_url=None):
     with socket.socket() as sock:
@@ -205,6 +185,7 @@ def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
                             raise RuntimeError(response["error"])
                         return response["result"]
             try:
+                call.pid = proc.pid
                 yield call
             finally:
                 ws.close()

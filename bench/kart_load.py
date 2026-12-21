@@ -17,7 +17,7 @@ def metal_rate(samples):
     start, first = samples[0]
     end, last = samples[-1]
     for t, counter in samples:
-        if not math.isfinite(t) or not 0 <= t <= 10.3 or not isinstance(counter, int) or counter < 0:
+        if not math.isfinite(t) or not 0 <= t <= 10.3 or type(counter) is not int or counter < 0:
             raise ValueError("Invalid Metal sample")
     for (t, x), (u, y) in zip(samples, samples[1:]):
         if u <= t or y < x:
