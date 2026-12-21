@@ -1,3 +1,5 @@
+![Mono Browser — white M with monochrome light trails](assets/velocity.jpg)
+
 # Mono Browser
 
 [한국어](README.ko.md)

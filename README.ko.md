@@ -1,3 +1,5 @@
+![Mono Browser 흑백 광선과 흰색 M 로고](assets/velocity.jpg)
+
 # Mono Browser
 
 [English](README.md)
