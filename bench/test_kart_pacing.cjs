@@ -408,3 +408,53 @@ setPace(240);
 assert.equal(listeners.size, 4);
 setPace(240);
 assert.equal(listeners.size, 0);
+
+// Adaptive mode prioritizes input, sheds sustained work, and waits before recovery.
+const scheduler = window[Symbol.for('mono.kart.pacing')];
+const adapt = () => setPace(240, true, context.location.origin, true, true);
+adapt();
+assert.equal(scheduler.rate(), 240);
+request(sample);
+tick(2000);
+request(sample);
+listeners.get('keydown')({isTrusted:true});
+tick(2000.75);
+assert.equal(calls.at(-1), 2000.75);
+function runFor(ms, gap) {
+  const end = clock + ms;
+  let next = clock;
+  while (next < end) {
+    request(() => {});
+    tick(next += gap);
+  }
+}
+runFor(3100, 4.2);
+assert.equal(scheduler.rate(), 288);
+adapt();
+assert.equal(scheduler.rate(), 288);
+// Stop the workload when the first lower target is reached.
+const pressureStart = clock;
+for (let i = 1; i <= 320 && scheduler.rate() === 288; i++) {
+  request(() => { clock += 3.3; });
+  tick(pressureStart + 3.5 * i);
+}
+assert.equal(scheduler.rate(), 240);
+runFor(3200, 4.2);
+assert.equal(scheduler.rate(), 240);
+runFor(5200, 4.2);
+assert.equal(scheduler.rate(), 288);
+runFor(4000, 12);
+assert.equal(scheduler.rate(), 120);
+runFor(3000, 12);
+assert.equal(scheduler.rate(), 120);
+setPace(240, true, context.location.origin, true);
+runFor(3100, 4.2);
+assert.equal(scheduler.rate(), 240);
+adapt();
+runFor(2200, 4.2);
+clock += 1000;
+runFor(1100, 4.2);
+assert.equal(scheduler.rate(), 240);
+pagehide();
+assert.equal(scheduler.rate(), 0);
+assert.equal(listeners.size, 0);

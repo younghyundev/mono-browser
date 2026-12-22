@@ -346,10 +346,12 @@ std::string SiteOrigin(const std::string& url) {
   return origin;
 }
 
+enum class PaceVariant { Standard, LowLatency, Adaptive };
+
 struct SiteSettings {
   DensityController::Mode density;
   int pace;
-  bool low_latency = false;
+  PaceVariant variant = PaceVariant::Standard;
 };
 
 class SiteProfiles {
@@ -365,11 +367,13 @@ class SiteProfiles {
       std::string origin, option, extra;
       int mode, hz;
       if (!(row >> origin >> mode >> hz) ||
-          ((row >> option) && (option != "ll" || hz != 240 || (row >> extra))) ||
+          ((row >> option) && ((option != "ll" && option != "adaptive") || hz != 240 || (row >> extra))) ||
           origin != SiteOrigin(origin) || mode < DensityController::Native ||
           mode > DensityController::Automatic ||
           (hz != 0 && hz != 120 && hz != 240 && hz != 288)) continue;
-      entries_[origin] = {static_cast<DensityController::Mode>(mode), hz, option == "ll"};
+      auto variant = option == "adaptive" ? PaceVariant::Adaptive :
+                     option == "ll" ? PaceVariant::LowLatency : PaceVariant::Standard;
+      entries_[origin] = {static_cast<DensityController::Mode>(mode), hz, variant};
     }
   }
 
@@ -388,7 +392,8 @@ class SiteProfiles {
     std::ofstream out(tmp, std::ios::trunc);
     for (const auto& [site, value] : next)
       out << site << '\t' << value.density << '\t' << value.pace
-          << (value.low_latency ? "\tll" : "") << '\n';
+          << (value.variant == PaceVariant::Adaptive ? "\tadaptive" :
+              value.variant == PaceVariant::LowLatency ? "\tll" : "") << '\n';
     out.close();
     std::error_code ec;
     if (out) std::filesystem::rename(tmp, path_, ec);
@@ -408,15 +413,24 @@ class SiteProfiles {
 class PaceKeys : public CefKeyboardHandler {
  public:
   int pace = 0;
-  bool low_latency = false;
+  PaceVariant variant = PaceVariant::Standard;
 
   std::string Label() const {
-    return low_latency ? "P 240 LL" : pace ? "P " + std::to_string(pace) : "Pace";
+    if (variant == PaceVariant::Adaptive) return "P Auto";
+    if (variant == PaceVariant::LowLatency) return "P 240 LL";
+    return pace ? "P " + std::to_string(pace) : "Pace";
+  }
+
+  static PaceVariant Variant(int command) {
+    if (command == PaceAdaptive) return PaceVariant::Adaptive;
+    if (command == PaceLowLatency) return PaceVariant::LowLatency;
+    return PaceVariant::Standard;
   }
 
   static int Rate(int command) {
     switch (command) {
       case Pace120: return 120;
+      case PaceAdaptive:
       case PaceLowLatency:
       case Pace240: return 240;
       case Pace288: return 288;
@@ -424,7 +438,7 @@ class PaceKeys : public CefKeyboardHandler {
     }
   }
 
-  void Apply(CefRefPtr<CefFrame> frame, int hz, bool fast = false) {
+  void Apply(CefRefPtr<CefFrame> frame, int hz, PaceVariant next = PaceVariant::Standard) {
     auto origin = SiteOrigin(frame->GetURL().ToString());
     if (origin.empty() || (!hz && !pace)) return;
     auto value = CefValue::Create();
@@ -434,9 +448,10 @@ class PaceKeys : public CefKeyboardHandler {
     frame->ExecuteJavaScript(std::string(kToggleKartPacing) + "(" +
                              std::to_string(hz ? hz : pace) +
                              (hz ? ",true," : ",false,") + encoded +
-                             (fast ? ",true)" : ")"), {}, 0);
+                             (next == PaceVariant::Adaptive ? ",true,true)" :
+                              next == PaceVariant::LowLatency ? ",true)" : ")"), {}, 0);
     pace = hz;
-    low_latency = fast;
+    variant = next;
 #if defined(OS_WIN)
     auto view = CefBrowserView::GetForBrowser(frame->GetBrowser());
     auto window = view ? view->GetWindow() : nullptr;
@@ -446,9 +461,9 @@ class PaceKeys : public CefKeyboardHandler {
 #endif
   }
 
-  void Toggle(CefRefPtr<CefFrame> frame, int hz, bool fast = false) {
-    if (pace == hz && low_latency == fast) Apply(frame, 0);
-    else Apply(frame, hz, fast);
+  void Toggle(CefRefPtr<CefFrame> frame, int hz, PaceVariant next = PaceVariant::Standard) {
+    if (pace == hz && variant == next) Apply(frame, 0);
+    else Apply(frame, hz, next);
   }
 
   bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
@@ -500,7 +515,8 @@ class GameClient : public SimpleHandler {
     // Editing scale in Sync must not erase a saved Uncapped target.
     SiteSettings settings{density_->mode(), pace_keys_ ? pace_keys_->pace :
                                            (existing ? existing->pace : 0),
-                          pace_keys_ ? pace_keys_->low_latency : existing && existing->low_latency};
+                          pace_keys_ ? pace_keys_->variant :
+                          (existing ? existing->variant : PaceVariant::Standard)};
     profile_error = !profiles.Update(origin, save ? &settings : nullptr);
     if (profile_error) {
       std::fputs("Mono: failed to update site profile\n", stderr);
@@ -548,7 +564,7 @@ class GameClient : public SimpleHandler {
     profile_error = false;
     if (pace_keys_) {
       pace_keys_->pace = 0;
-      pace_keys_->low_latency = false;
+      pace_keys_->variant = PaceVariant::Standard;
     }
     origin_ = SiteOrigin(frame->GetURL().ToString());
     auto profile = profiles.Find(origin_);
@@ -577,7 +593,7 @@ class GameClient : public SimpleHandler {
     } else {
       if (density_->mode() == DensityController::Automatic)
         density_->Set(browser, DensityController::Automatic);
-      if (profile && pace_keys_ && profile->pace) pace_keys_->Apply(frame, profile->pace, profile->low_latency);
+      if (profile && pace_keys_ && profile->pace) pace_keys_->Apply(frame, profile->pace, profile->variant);
     }
     UpdateButtons(browser, origin_);
   }
@@ -698,7 +714,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     bar->GetViewForID(AutoDensity)->AsButton()->SetTooltipText(
         "자동 배율 1 → 0.85 → 0.675 · 다시 누르면 기본 배율로 돌아갑니다.");
     add(CyclePace, "Pace");
-    bar->GetViewForID(CyclePace)->AsButton()->SetTooltipText("Uncapped: 120 / 240 / 240 LL / 288 / Off");
+    bar->GetViewForID(CyclePace)->AsButton()->SetTooltipText("Uncapped: 120 / 240 / 240 LL / 288 / Adaptive / Off");
     add(SaveProfile, "Profile");
     bar->GetViewForID(SaveProfile)->AsButton()->SetTooltipText("Save scale and Pace for this site");
     add(DeleteProfile, "Clear");
@@ -904,13 +920,14 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         break;
       }
       case Pace120:
+      case PaceAdaptive:
       case PaceLowLatency:
       case Pace288:
       case Pace240: {
         auto keys = client_->keys();
         state.enabled = keys && !SiteOrigin(browser->GetMainFrame()->GetURL().ToString()).empty();
         state.checked = state.enabled && keys->pace == PaceKeys::Rate(command) &&
-                        keys->low_latency == (command == PaceLowLatency);
+                        keys->variant == PaceKeys::Variant(command);
         break;
       }
     }
@@ -958,18 +975,23 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         address_->SelectAll(false);
         break;
       case Pace120:
+      case PaceAdaptive:
       case PaceLowLatency:
       case Pace288:
       case Pace240:
       case CyclePace:
         if (auto keys = client_->keys(); keys && !SiteOrigin(frame->GetURL().ToString()).empty()) {
           if (command == CyclePace) {
-            if (keys->pace == 240 && !keys->low_latency)
-              keys->Apply(frame, 240, true);
+            if (keys->variant == PaceVariant::Adaptive)
+              keys->Apply(frame, 0);
+            else if (keys->pace == 288)
+              keys->Apply(frame, 240, PaceVariant::Adaptive);
+            else if (keys->pace == 240 && keys->variant == PaceVariant::Standard)
+              keys->Apply(frame, 240, PaceVariant::LowLatency);
             else
-              keys->Apply(frame, keys->pace == 0 ? 120 : keys->pace == 120 ? 240 : keys->pace == 240 ? 288 : 0);
+              keys->Apply(frame, keys->pace == 0 ? 120 : keys->pace == 120 ? 240 : 288);
           } else {
-            keys->Toggle(frame, PaceKeys::Rate(command), command == PaceLowLatency);
+            keys->Toggle(frame, PaceKeys::Rate(command), PaceKeys::Variant(command));
           }
           client_->UpdateButtons(browser, SiteOrigin(frame->GetURL().ToString()));
           view_->RequestFocus();

@@ -84,6 +84,7 @@
   [game addItem:[NSMenuItem separatorItem]];
   NSMenu* pace = menu(game, @"Pace (Uncapped)");
   game.itemArray.lastObject.toolTip = text(@"모든 Uncapped 모드에서 웹페이지의 갱신 빈도를 조절합니다.", @"Adjust page update frequency in any Uncapped mode.");
+  add(pace, text(@"자동 Pace (실험)", @"Adaptive Pace (Experimental)"), mono::PaceAdaptive, @"");
   add(pace, @"Pace 120 (⇧F7)", mono::Pace120, @"");
   add(pace, @"Pace 240 (⇧F8)", mono::Pace240, @"");
   add(pace, text(@"Pace 240 저지연 (실험)", @"Pace 240 Low Latency (Experimental)"), mono::PaceLowLatency, @"");

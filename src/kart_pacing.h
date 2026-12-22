@@ -2,7 +2,7 @@
 
 // Per-document experiment. Keep Chromium's scheduling for background tabs,
 // preserve callback timestamps and never issue catch-up bursts after a stall.
-constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = location.origin, lowLatency = false) => {
+constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = location.origin, lowLatency = false, adaptive = false) => {
   if (!/^https?:$/.test(location.protocol) || location.origin !== expectedOrigin) return;
   const key = Symbol.for('mono.kart.pacing');
   if (!window[key]) {
@@ -20,6 +20,47 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
     let skipped = false, stalls = 0, delayed = false, timer = null;
 
     let channel = null, turns = 0;
+
+    // Use completed callback work and delivered intervals, not GPU utilization.
+    const rates = [120, 180, 240, 288];
+    let auto = false, level = 2, work = 0;
+    let since = 0, samples = 0, late = 0, spare = 0, good = 0, retry = 0;
+    function resetWindow(now) {
+      since = now;
+      samples = late = spare = 0;
+    }
+
+    function adjust(now) {
+      const gap = now - last;
+      if (document.hidden || gap > 250 || !pending.size) {
+        resetWindow(now);
+        good = 0;
+        return;
+      }
+      samples++;
+      if (gap > period * 1.35 || work > period * .9) late++;
+      if (level < rates.length - 1 && gap <= period * 1.15 &&
+          work < .7 * 1000 / rates[level + 1]) spare++;
+      if (now - since < 1000) return;
+
+      const previous = level;
+      if (late >= samples * .15) {
+        good = 0;
+        if (level > 0) level--;
+        retry = now + 8000;
+      } else {
+        good = spare >= samples * .9 && late <= samples * .03 ? good + 1 : 0;
+        if (good >= 3 && now >= retry && level < rates.length - 1) {
+          level++;
+          good = 0;
+        }
+      }
+      resetWindow(now);
+      if (level !== previous) {
+        period = 1000 / rates[level];
+        deadline = now;
+      }
+    }
 
     function wake() {
       turns = 0;
@@ -92,6 +133,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
         delayed = stalls >= 2;
         skipped = false;
       }
+      if (enabled && auto) adjust(now);
       last = now;
       deadline = Math.max(deadline + period, now + period * .75);
       queued = false;
@@ -105,6 +147,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
         pending.delete(id);
         try { fn.call(window, t); } catch (error) { reportError(error); }
       }
+      if (enabled && auto) work = performance.now() - now;
       if (!enabled && !pending.size && window.cancelAnimationFrame === remove)
         window.cancelAnimationFrame = cancel;
     }
@@ -127,14 +170,20 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
       if (!pending.delete(id >>> 0)) cancel.call(window, id);
     }
 
-    window[key] = (hz, desired, fast = false) => {
-      const spacing = hz === 240 && fast ? .75 : hz === 288 ? 1 : 1.5;
+    window[key] = (hz, desired, fast = false, adapt = false) => {
+      const nextAuto = hz === 240 && adapt;
+      const spacing = hz === 240 && (fast || nextAuto) ? .75 : hz === 288 ? 1 : 1.5;
       const wasEnabled = enabled;
-      enabled = desired ?? (!enabled || period !== 1000 / hz || inputSpacing !== spacing);
-      if (enabled === wasEnabled && (!enabled || period === 1000 / hz)) {
+      const sameMode = auto === nextAuto && (auto || period === 1000 / hz);
+      enabled = desired ?? (!enabled || !sameMode || inputSpacing !== spacing);
+      if (enabled === wasEnabled && (!enabled || sameMode)) {
         inputSpacing = spacing;
         return enabled;
       }
+      auto = enabled && nextAuto;
+      level = 2;
+      work = good = retry = 0;
+      resetWindow(0);
       period = 1000 / hz;
       inputSpacing = spacing;
       deadline = 0;
@@ -158,13 +207,16 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
       window.cancelAnimationFrame = enabled || pending.size ? remove : cancel;
       return enabled;
     };
+    window[key].rate = () => enabled ? Math.round(1000 / period) : 0;
     window.addEventListener('pagehide', () => {
       if (enabled) window[key](240, false);
     }, true);
   }
-  const active = window[key](target, desired, lowLatency);
+  const active = window[key](target, desired, lowLatency, adaptive);
   const notice = document.createElement('div');
-  notice.textContent = active ? 'Mono · Pace ' + target + (target === 240 && lowLatency ? ' LL' : '') : 'Mono · Uncapped';
+  const label = adaptive && target === 240 ? 'Adaptive' :
+    target + (target === 240 && lowLatency ? ' LL' : '');
+  notice.textContent = active ? 'Mono · Pace ' + label : 'Mono · Uncapped';
   notice.style.cssText = 'position:fixed;top:12px;left:12px;padding:8px 12px;' +
     'z-index:2147483647;background:#152026;color:white;pointer-events:none;font:14px system-ui';
   (document.fullscreenElement || document.documentElement).appendChild(notice);
