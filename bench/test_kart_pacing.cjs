@@ -329,8 +329,8 @@ context.MessageChannel = class {
     close() { closed++; }
   };
 };
-function startRefinement(t) {
-  setPace(240, true);
+function startRefinement(t, fast = false) {
+  setPace(240, true, context.location.origin, fast);
   request(sample);
   tick(t);
   for (const start of [t,t+18]) {
@@ -340,13 +340,14 @@ function startRefinement(t) {
   }
   request(sample);
   const [token, fn] = timers.entries().next().value;
+  assert.ok(Math.abs(lastDelay - (.75 * 1000 / 240 - (fast ? .8 : 1.2))) < .001);
   timers.delete(token);
   clock = t+38;
   fn();
   assert.equal(queue.size, 0);
   assert.equal(messages.length, 1);
 }
-startRefinement(900);
+startRefinement(900, true);
 listeners.get('mousedown')({isTrusted:true});
 messages.shift()();
 assert.equal(queue.size, 1);
@@ -497,17 +498,17 @@ tick(high + 5.7);
 assert.equal(calls.at(-1), high + 5.7);
 pagehide();
 
-// Fixed 240 LL accepts a nearby tick, but preserves the 75% floor.
+// Fixed 240 LL still waits for the full deadline.
 setPace(240, true, context.location.origin, true);
 request(sample);
 tick(high + 100);
 request(sample);
 tick(high + 103.2);
 request(sample);
-tick(high + 106.7);
-assert.equal(calls.at(-1), high + 103.2);
 tick(high + 107);
-assert.equal(calls.at(-1), high + 107);
+assert.equal(calls.at(-1), high + 103.2);
+tick(high + 107.3);
+assert.equal(calls.at(-1), high + 107.3);
 pagehide();
 
 // A one-off spike must not leave a peak-sized scratch array behind.

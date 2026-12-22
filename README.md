@@ -8,7 +8,9 @@ Mono Browser is a single-window browser for web games on macOS and Windows. Save
 
 [Download the latest release](https://github.com/younghyundev/mono-browser/releases/latest) for Apple Silicon Macs or Windows x64. Extract the entire ZIP. The macOS build is ad hoc signed and unnotarized. The Windows build is unsigned. Each release includes SHA-256 checksums.
 
-**New in v0.2.0** — Sync remains the default. After restarting in Uncapped mode, you can [choose a Pace setting](#pace-experimental) for each site. Try **240 Low Latency** for quicker callbacks after input, **Adaptive** for changing workloads, or **Match Display Rate** to limit callbacks on slower displays.
+[Pace 240 LL measurements](bench/pace-040.md) on muted Orbit showed a **1% Low of 219.9 vs. 170.9 callbacks/s** in Uncapped 1x. With Full Pipeline, key-to-callback P95 fell from **0.90 to 0.45 ms** and mouse P95 from **0.75 to 0.60 ms**. These are medians across four runs per condition against v0.3.1, excluding display latency.
+
+**Pace options** — Sync remains the default. After restarting in Uncapped mode, you can [choose a Pace setting](#pace-experimental) for each site. Try **240 Low Latency** for quicker callbacks after input, **Adaptive** for changing workloads, or **Match Display Rate** to limit callbacks on slower displays.
 
 [CPU use by compositor thread](bench/compositor-cpu.md) compares three pacing targets in a single-player session.
 
@@ -58,6 +60,15 @@ In eight single-player restarts, temporarily skipping Adaptive Pace waits increa
 | Longest frame interval in the first 4 seconds | 171.4 ms | 171.6 ms |
 
 [Experiment details (Korean)](https://github.com/younghyundev/mono-browser/blob/61d256ce4b4ac047cf0b8ac28dc86cbd4dd0683e/bench/font-reuse.md) · Three restarts per setting in Mono on an Apple M4 Pro, Uncapped at 1×. This test measured restart delays only.
+
+## Updates
+
+Install version 0.4.0 or later manually once. Earlier releases cannot check for updates.
+
+- **macOS** — Move Mono Browser to Applications. In the **Mono Browser** menu, enable **Automatically Check for Updates** or choose **Check for Updates…**. Automatic checks are off initially.
+- **Windows** — Use **Mono-Windows-x64-Setup.exe** for a per-user installation. Choose **Updates** to check now and opt into scheduled checks when prompted. Updating from a portable ZIP installs a separate copy. Launch the installed copy from Start.
+
+Sparkle and WinSparkle check GitHub Releases and verify the downloaded package using the embedded Ed25519 public key. You decide when to install. Save your game before restarting. The update signature is separate from Apple notarization and Windows publisher signing.
 
 ## Get started
 
@@ -129,7 +140,7 @@ Rendering mode and V8 settings apply to the whole app. In Sync, Mono applies onl
 
 Restart in any **Uncapped** mode. Open an HTTP or HTTPS game page. On macOS choose **Game → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 240 LL, 288, Adaptive, Display and off. On either platform, click the game area to use the shortcuts below.
 
-**Pace 240 Low Latency (Experimental)** is available from the Pace menu on macOS and as **P 240 LL** on Windows. It lets key and mouse button changes advance the next callback to a target of 0.75 ms after the previous one, down from 1.5 ms. Shift+F8 selects regular Pace 240. You can save either option per site. [Timing and CPU measurements](bench/low-latency.md)
+**Pace 240 Low Latency (Experimental)** is available from the Pace menu on macOS and as **P 240 LL** on Windows. It lets key and mouse button changes advance the next callback to a target of 0.4 ms after the previous one, down from 1.5 ms. Shift+F8 selects regular Pace 240. You can save either option per site. [Current timing results](bench/pace-040.md) · [Earlier timing and CPU measurements](bench/low-latency.md)
 
 **Match Display Rate (Experimental)** uses the screen's reported refresh rate as the target for page callbacks. Choose it in the Pace menu or cycle to **D 120** on Windows (the number follows your screen). Mono checks the window's screen every second and saves the mode per site. macOS supplies the maximum rate and Windows supplies the current display mode. The target range is 60–288 callbacks/s with a fallback of 120. This does not synchronize frames to the monitor. In a short 120 Hz game test, CPU use fell by about 11.5% relative to 240 LL as the callback rate dropped from 240 to 120 per second. [CPU and presentation measurements](bench/display-rate.md)
 

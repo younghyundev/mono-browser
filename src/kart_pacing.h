@@ -101,7 +101,9 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
           };
         }
         turns = 0;
-        timer = setTimeout(refine, Math.max(1, wait - 1.2));
+        // A shorter final polling window avoids excess messages in fixed 240 LL.
+        const lead = inputSpacing === fastSpacing ? .8 : 1.2;
+        timer = setTimeout(refine, Math.max(1, wait - lead));
         return;
       }
       const cap = period === 1000 / 240 && wait < period + 1;
@@ -125,11 +127,10 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
 
     function step(t) {
       const now = performance.now();
-      // At high adaptive rates or fixed 240 LL, use a nearby native tick instead of skipping
+      // At high adaptive rates, use a nearby native tick instead of skipping
       // it. Keep the original deadline as the phase anchor and the 75% floor.
       if (pending.size && enabled && !delayed && now < deadline &&
-          !(((auto && level >= 2) || inputSpacing === fastSpacing) &&
-            deadline - now <= .5 && now - last >= .75 * period)) {
+          !(auto && level >= 2 && deadline - now <= .5 && now - last >= .75 * period)) {
         skipped = true;
         raf.call(window, step);
         return;
