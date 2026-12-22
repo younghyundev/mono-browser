@@ -72,6 +72,8 @@ jobs:
           ditto "$app" "dist/Mono Browser.app"
           cp sdk/LICENSE.txt sdk/CREDITS.html dist/
           ditto -c -k --keepParent dist Mono-macOS-arm64.zip
+          ditto -x -k Mono-macOS-arm64.zip "$RUNNER_TEMP/unpacked"
+          codesign --verify --deep --strict "$RUNNER_TEMP/unpacked/dist/Mono Browser.app"
       - name: Package Windows
         shell: pwsh
         if: runner.os == 'Windows'

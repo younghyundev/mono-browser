@@ -111,11 +111,11 @@ subprocess.run(["cmake", "--build", build, "--config", "Release",
                 "--target", "MonoBrowser", "-j", "6"], check=True)
 
 if mac:
-    from sign_macos import IDENTITY, sign_app
+    from sign_macos import IDENTITY, sign_adhoc, sign_app
 
     app = ROOT / build / "tests/cefsimple/Release/Mono Browser.app"
     shutil.copyfile("assets/Speed.icns", app / "Contents/Resources/cefsimple.icns")
     if IDENTITY.exists():
         sign_app(app, IDENTITY.read_text(encoding="ascii"))
     else:
-        subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
+        sign_adhoc(app)

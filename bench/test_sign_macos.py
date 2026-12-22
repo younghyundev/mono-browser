@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sign_macos import APP_ID, sign_app
+from sign_macos import APP_ID, sign_adhoc, sign_app
 
 
 class SigningTests(unittest.TestCase):
@@ -29,6 +29,18 @@ class SigningTests(unittest.TestCase):
         self.lib = self.version / "Libraries/example.dylib"
         self.lib.parent.mkdir()
         self.lib.touch()
+
+    @patch("sign_macos.subprocess.run")
+    def test_adhoc_release_signs_nested_components(self, run):
+        sign_adhoc(self.app)
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual([Path(cmd[-1]) for cmd in commands[:-1]],
+                         [self.lib, self.cef, self.helper, self.app])
+        for cmd in commands[:-1]:
+            self.assertEqual(cmd[cmd.index("--sign") + 1], "-")
+        self.assertEqual(commands[-1][1:], ["--verify", "--deep", "--strict", str(self.app)])
+        for invocation in run.call_args_list:
+            self.assertTrue(invocation.kwargs["check"])
 
     @patch("sign_macos.subprocess.run")
     def test_signed_inside_out_and_verified(self, run):
