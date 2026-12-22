@@ -1,0 +1,13 @@
+mode,elapsed_ms,peak_ms
+single,191.2,191.5
+yield,185.4,104.3
+frame,190.5,4.3
+frame,189.4,4.3
+yield,185.5,104.2
+single,183.8,184.1
+single,183,183.3
+yield,185.7,104.1
+frame,190.1,4.3
+frame,191.1,4.3
+yield,186.4,104.1
+single,184.2,184.5

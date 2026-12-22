@@ -37,7 +37,11 @@ On an Apple M4 Pro running the Orbit WebGL 2 scene, Chrome and Mono’s default 
 
 Rates and input times are medians of four runs per mode. Gap counts and maxima cover all four runs. These are page callbacks and synthetic inputs. Displayed FPS, physical input latency and live gameplay may differ. [Method and commands](#reproduce-the-input-comparison-on-macos) · [Results by run](bench/chrome-input.csv)
 
-## Restart experiment · font reuse
+## Restart timing
+
+In eight single-player restarts, temporarily skipping Adaptive Pace waits increased the median longest callback gap from 178.5 to 187.1 ms. Mono keeps the existing scheduling behavior. In a separate local Orbit test, spreading pixel work across frames reduced the longest gap from 184.3 to 4.3 ms and added 6.3 ms to processing. That approach requires changes in the game. [Methods and results (Korean)](bench/restart-timing.md)
+
+### Font reuse
 
 **Research only.** Released builds do not reuse font objects. In one 3D web game, reusing two previously loaded fonts shortened the frame interval that included font setup by **61%**. The longest pause during restart stayed around 171 ms.
 
