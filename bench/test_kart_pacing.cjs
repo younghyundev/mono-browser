@@ -379,3 +379,32 @@ assert.equal(queue.size, 1);
 tick(1240);
 pagehide();
 assert.equal(closed, 8);
+
+// Changing input spacing must keep queued callbacks and the existing listeners.
+setPace(240, true);
+request(sample);
+tick(1300);
+request(sample);
+setPace(240, true, context.location.origin, true);
+listeners.get('keydown')({isTrusted: true});
+tick(1300.5);
+assert.equal(calls.at(-1), 1300);
+tick(1300.75);
+assert.equal(calls.at(-1), 1300.75);
+setPace(240, true);
+request(sample);
+listeners.get('mouseup')({isTrusted: true});
+tick(1301.5);
+assert.equal(calls.at(-1), 1300.75);
+tick(1302.25);
+assert.equal(calls.at(-1), 1302.25);
+pagehide();
+assert.equal(listeners.size, 0);
+
+setPace(240, true);
+setPace(240, undefined, context.location.origin, true);
+assert.equal(listeners.size, 4);
+setPace(240);
+assert.equal(listeners.size, 4);
+setPace(240);
+assert.equal(listeners.size, 0);

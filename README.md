@@ -111,7 +111,9 @@ Rendering mode and V8 settings apply to the whole app. In Sync, Mono applies onl
 
 ### Pace (experimental)
 
-Restart in any **Uncapped** mode. Open an HTTP or HTTPS game page. On macOS choose **Game → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 288 and off. On either platform, click the game area to use the shortcuts below.
+Restart in any **Uncapped** mode. Open an HTTP or HTTPS game page. On macOS choose **Game → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 240 LL, 288 and off. On either platform, click the game area to use the shortcuts below.
+
+**Pace 240 Low Latency (Experimental)** is available from the Pace menu on macOS and as **P 240 LL** on Windows. It lets key and mouse button changes advance the next callback to a target of 0.75 ms after the previous one, down from 1.5 ms. Shift+F8 selects regular Pace 240. You can save either option per site. [Timing and CPU measurements](bench/low-latency.md)
 
 Pace adjusts animation callbacks on the main page. Actual display rates vary. Games using embedded frames, workers or previously cached callbacks may be unaffected. If a game behaves unexpectedly, turn Pace off, update any saved profile and reload.
 
@@ -121,7 +123,7 @@ Pace adjusts animation callbacks on the main page. Actual display rates vary. Ga
 | Shift+F8 | Pace 240 | 240 |
 | Shift+F9 | Pace 288 (experimental) | 288 |
 
-Select the active mode again to turn it off. Switching targets takes effect immediately. Reloading restores saved Pace settings or turns Pace off if none are saved. All three modes bring the next callback forward when you press or release a key or mouse button. Mouse movement does not trigger this behavior. See [keyboard and mouse timing](bench/pace-input.md) and [Pace startup measurements](bench/pace-startup.md).
+Select the active mode again to turn it off. Switching targets takes effect immediately. Reloading restores saved Pace settings or turns Pace off if none are saved. All Pace modes bring the next callback forward when you press or release a key or mouse button. Mouse movement does not trigger this behavior. See [keyboard and mouse timing](bench/pace-input.md) and [Pace startup measurements](bench/pace-startup.md).
 
 ## Orbit benchmark
 

@@ -1,0 +1,7 @@
+pair,mode,peak_wait_ms,wait_percent
+1,base,0.437,2.191
+1,full,0.174,1.413
+2,full,0.307,1.47
+2,base,0.308,1.801
+3,base,0.332,1.802
+3,full,0.205,1.515

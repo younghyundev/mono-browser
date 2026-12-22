@@ -44,12 +44,14 @@ SCENE = """
 """
 
 
-def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=None, cpu=False):
+def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=None, cpu=False,
+            trace=None, low_latency=False):
     rng = random.Random(42 + pair)
     name = "Chrome" if mode == "Chrome" else "Mono"
     paced = mode in (None, "Pace")
     with orbit_session(name, APPS[name], one_x=(paced or mode == "Uncapped") and not pipeline,
-                       probe_url=url, pipeline=bool(pipeline)) as call:
+                       probe_url=url, pipeline=bool(pipeline),
+                       on_event=trace.receive if trace else None) as call:
         def js(expression):
             r = call("Runtime.evaluate", expression=expression, returnByValue=True)
             if "exceptionDetails" in r:
@@ -72,13 +74,17 @@ def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=Non
                 raise RuntimeError("Unexpected viewport or canvas")
         if paced:
             script = header.read_text().split('R"PACE(')[1].split(')PACE"')[0]
-            js(f"{script}({hz},true)")
+            if low_latency and "lowLatency = false" not in script:
+                raise ValueError("Header does not support low latency")
+            js(f"{script}({hz},true,location.origin,{str(low_latency).lower()})")
             if not js("requestAnimationFrame.name === 'request'"):
                 raise RuntimeError("Pace not active")
         x, y = js(SCENE)
         time.sleep(1)
         if cpu:
             before = cpu_usage.snapshot(call.pid)
+        if trace:
+            trace.start(call)
         start = js("performance.now()")
         for i in range(count):
             for mouse in ([False, True] if i % 2 else [True, False]):
@@ -93,6 +99,8 @@ def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=Non
                              key="a", code="KeyA", windowsVirtualKeyCode=65, timestamp=time.time())
         time.sleep(.1)
         data = js("readTimings()")
+        if trace:
+            trace.finish(call)
         if cpu:
             usage = cpu_usage.percent(before, cpu_usage.snapshot(call.pid))
     if data["hidden"] or data["lost"] or any(len(v) != count for v in data["inputs"].values()):
@@ -109,9 +117,12 @@ def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=Non
         stats.extend(data["inputs"]["mousedown"][0])
     if cpu:
         stats.append(usage)
+    label = mode or header.name
+    if low_latency and paced:
+        label += "-LL"
     for event, rows in data["inputs"].items():
         values = [*summarize(rows), *stats]
-        yield [pair, mode or header.name, hz if paced else "", event, count, *(round(v, 3) for v in values)]
+        yield [pair, label, hz if paced else "", event, count, *(round(v, 3) for v in values)]
 
 
 if __name__ == "__main__":
@@ -123,7 +134,10 @@ if __name__ == "__main__":
     parser.add_argument("--startup", action="store_true", help="Also record the first three gaps and warmup stalls")
     parser.add_argument("--pipeline", action="store_true", help="Compare saved Uncapped 1x and Full Pipeline modes")
     parser.add_argument("--cpu", action="store_true", help="Sample macOS process-tree CPU over the input window")
+    parser.add_argument("--low-latency", action="store_true", help="Use the Pace 240 low latency mode")
     args = parser.parse_args()
+    if args.low_latency and args.hz != 240:
+        parser.error("--low-latency requires --hz 240")
     if sum((args.compare, args.pipeline, bool(args.headers))) != 1 or args.count < 1:
         parser.error("Provide --compare, --pipeline or one or more headers, and a positive count")
     writer = csv.writer(sys.stdout, lineterminator="\n")
@@ -142,7 +156,8 @@ if __name__ == "__main__":
                 for pair in range(1, 4):
                     for enabled in (pair % 2 == 0, pair % 2 != 0):
                         writer.writerows(measure(url, header, pair, args.hz, args.count,
-                                                 startup=args.startup, pipeline=enabled, cpu=args.cpu))
+                                                 startup=args.startup, pipeline=enabled,
+                                                 cpu=args.cpu, low_latency=args.low_latency))
                         sys.stdout.flush()
             elif args.compare:
                 modes = ["Chrome", "Sync", "Uncapped", "Pace"]
@@ -150,12 +165,14 @@ if __name__ == "__main__":
                 for pair in range(1, 5):
                     for offset in (0, 1, 3, 2):
                         mode = modes[(pair - 1 + offset) % 4]
-                        writer.writerows(measure(url, header, pair, args.hz, args.count, mode, args.startup, cpu=args.cpu))
+                        writer.writerows(measure(url, header, pair, args.hz, args.count, mode, args.startup,
+                                                 cpu=args.cpu, low_latency=args.low_latency))
                         sys.stdout.flush()
             else:
                 for pair in range(1, 4):
                     for header in args.headers if pair % 2 else reversed(args.headers):
-                        writer.writerows(measure(url, header, pair, args.hz, args.count, startup=args.startup, cpu=args.cpu))
+                        writer.writerows(measure(url, header, pair, args.hz, args.count, startup=args.startup,
+                                                 cpu=args.cpu, low_latency=args.low_latency))
                         sys.stdout.flush()
         finally:
             server.shutdown()

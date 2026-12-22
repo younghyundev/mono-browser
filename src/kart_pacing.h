@@ -2,7 +2,7 @@
 
 // Per-document experiment. Keep Chromium's scheduling for background tabs,
 // preserve callback timestamps and never issue catch-up bursts after a stall.
-constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = location.origin) => {
+constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = location.origin, lowLatency = false) => {
   if (!/^https?:$/.test(location.protocol) || location.origin !== expectedOrigin) return;
   const key = Symbol.for('mono.kart.pacing');
   if (!window[key]) {
@@ -127,12 +127,16 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
       if (!pending.delete(id >>> 0)) cancel.call(window, id);
     }
 
-    window[key] = (hz, desired) => {
+    window[key] = (hz, desired, fast = false) => {
+      const spacing = hz === 240 && fast ? .75 : hz === 288 ? 1 : 1.5;
       const wasEnabled = enabled;
-      enabled = desired ?? (!enabled || period !== 1000 / hz);
-      if (enabled === wasEnabled && (!enabled || period === 1000 / hz)) return enabled;
+      enabled = desired ?? (!enabled || period !== 1000 / hz || inputSpacing !== spacing);
+      if (enabled === wasEnabled && (!enabled || period === 1000 / hz)) {
+        inputSpacing = spacing;
+        return enabled;
+      }
       period = 1000 / hz;
-      inputSpacing = hz === 288 ? 1 : 1.5;
+      inputSpacing = spacing;
       deadline = 0;
       last = -Infinity;
       skipped = delayed = false;
@@ -158,9 +162,9 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
       if (enabled) window[key](240, false);
     }, true);
   }
-  const active = window[key](target, desired);
+  const active = window[key](target, desired, lowLatency);
   const notice = document.createElement('div');
-  notice.textContent = active ? 'Mono · Pace ' + target : 'Mono · Uncapped';
+  notice.textContent = active ? 'Mono · Pace ' + target + (target === 240 && lowLatency ? ' LL' : '') : 'Mono · Uncapped';
   notice.style.cssText = 'position:fixed;top:12px;left:12px;padding:8px 12px;' +
     'z-index:2147483647;background:#152026;color:white;pointer-events:none;font:14px system-ui';
   (document.fullscreenElement || document.documentElement).appendChild(notice);

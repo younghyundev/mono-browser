@@ -86,6 +86,7 @@
   game.itemArray.lastObject.toolTip = text(@"모든 Uncapped 모드에서 웹페이지의 갱신 빈도를 조절합니다.", @"Adjust page update frequency in any Uncapped mode.");
   add(pace, @"Pace 120 (⇧F7)", mono::Pace120, @"");
   add(pace, @"Pace 240 (⇧F8)", mono::Pace240, @"");
+  add(pace, text(@"Pace 240 저지연 (실험)", @"Pace 240 Low Latency (Experimental)"), mono::PaceLowLatency, @"");
   add(pace, text(@"Pace 288 (실험 · ⇧F9)", @"Pace 288 (Experimental · ⇧F9)"), mono::Pace288, @"");
   [game addItem:[NSMenuItem separatorItem]];
   add(game, text(@"이 사이트에 성능 설정 저장", @"Save Performance Settings for This Site"), mono::SaveProfile, @"");
