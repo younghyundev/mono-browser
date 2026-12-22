@@ -379,3 +379,207 @@ assert.equal(queue.size, 1);
 tick(1240);
 pagehide();
 assert.equal(closed, 8);
+
+// Changing input spacing must keep queued callbacks and the existing listeners.
+setPace(240, true);
+request(sample);
+tick(1300);
+request(sample);
+setPace(240, true, context.location.origin, true);
+listeners.get('keydown')({isTrusted: true});
+tick(1300.5);
+assert.equal(calls.at(-1), 1300);
+tick(1300.75);
+assert.equal(calls.at(-1), 1300.75);
+setPace(240, true);
+request(sample);
+listeners.get('mouseup')({isTrusted: true});
+tick(1301.5);
+assert.equal(calls.at(-1), 1300.75);
+tick(1302.25);
+assert.equal(calls.at(-1), 1302.25);
+pagehide();
+assert.equal(listeners.size, 0);
+
+setPace(240, true);
+setPace(240, undefined, context.location.origin, true);
+assert.equal(listeners.size, 4);
+setPace(240);
+assert.equal(listeners.size, 4);
+setPace(240);
+assert.equal(listeners.size, 0);
+
+// Adaptive mode prioritizes input, sheds sustained work, and waits before recovery.
+const scheduler = window[Symbol.for('mono.kart.pacing')];
+const adapt = () => setPace(240, true, context.location.origin, true, true);
+adapt();
+assert.equal(scheduler.rate(), 240);
+request(sample);
+tick(2000);
+request(sample);
+listeners.get('keydown')({isTrusted:true});
+tick(2000.75);
+assert.equal(calls.at(-1), 2000.75);
+function runFor(ms, gap) {
+  const end = clock + ms;
+  let next = clock;
+  while (next < end) {
+    request(() => {});
+    tick(next += gap);
+  }
+}
+runFor(3100, 4.2);
+assert.equal(scheduler.rate(), 288);
+adapt();
+assert.equal(scheduler.rate(), 288);
+// Stop the workload when the first lower target is reached.
+const pressureStart = clock;
+for (let i = 1; i <= 320 && scheduler.rate() === 288; i++) {
+  request(() => { clock += 3.3; });
+  tick(pressureStart + 3.5 * i);
+}
+assert.equal(scheduler.rate(), 240);
+runFor(3200, 4.2);
+assert.equal(scheduler.rate(), 240);
+runFor(5200, 4.2);
+assert.equal(scheduler.rate(), 288);
+runFor(4000, 12);
+assert.equal(scheduler.rate(), 120);
+runFor(3000, 12);
+assert.equal(scheduler.rate(), 120);
+setPace(240, true, context.location.origin, true);
+runFor(3100, 4.2);
+assert.equal(scheduler.rate(), 240);
+adapt();
+runFor(2200, 4.2);
+clock += 1000;
+runFor(1100, 4.2);
+assert.equal(scheduler.rate(), 240);
+pagehide();
+assert.equal(scheduler.rate(), 0);
+assert.equal(listeners.size, 0);
+
+// Accept a nearby tick without accumulating an earlier phase. The first
+// deadline after a reset is already at the 75% floor and cannot move up.
+adapt();
+const start = clock + 500;
+request(sample);
+tick(start);
+request(sample);
+tick(start + 3);
+assert.equal(calls.at(-1), start);
+tick(start + 3.2);
+assert.equal(calls.at(-1), start + 3.2);
+request(sample);
+tick(start + 6.7);
+assert.equal(calls.at(-1), start + 3.2);
+tick(start + 6.9);
+assert.equal(calls.at(-1), start + 6.9);
+request(sample);
+tick(start + 10.8);
+assert.equal(calls.at(-1), start + 6.9);
+tick(start + 11.1);
+assert.equal(calls.at(-1), start + 11.1);
+runFor(3200, 4.2);
+assert.equal(scheduler.rate(), 288);
+
+// After a long pause, the first two deadlines at 288 use the new period.
+const high = clock + 500;
+request(sample);
+tick(high);
+request(sample);
+tick(high + 2.5);
+assert.equal(calls.at(-1), high);
+tick(high + 2.7);
+assert.equal(calls.at(-1), high + 2.7);
+request(sample);
+tick(high + 5.7);
+assert.equal(calls.at(-1), high + 5.7);
+pagehide();
+
+// Fixed 240 LL still waits for the full deadline.
+setPace(240, true, context.location.origin, true);
+request(sample);
+tick(high + 100);
+request(sample);
+tick(high + 103.2);
+request(sample);
+tick(high + 107);
+assert.equal(calls.at(-1), high + 103.2);
+tick(high + 107.3);
+assert.equal(calls.at(-1), high + 107.3);
+pagehide();
+
+// A one-off spike must not leave a peak-sized scratch array behind.
+// Inspect the private array in the VM only, without adding a page API.
+const inspect = vm.runInContext(script.replace('function remember',
+  'window.snapshotSize = () => batch.length; function remember'), context);
+delete window[Symbol.for('mono.kart.pacing')];
+inspect(240, true);
+let delivered = 0;
+function burst() { delivered++; }
+for (let i = 0; i < 4096; ++i) window.requestAnimationFrame(burst);
+window.requestAnimationFrame(() => window.requestAnimationFrame(burst));
+tick(clock + 10);
+assert.equal(delivered, 4096);
+assert.equal(window.snapshotSize(), 0);
+tick(clock + 10);
+assert.equal(delivered, 4097);
+assert.equal(window.snapshotSize(), 1);
+pagehide();
+
+// Display mode follows monitor changes without losing queued callbacks.
+const display = hz => setPace(hz, true, context.location.origin, false, false, true);
+const current = window[Symbol.for('mono.kart.pacing')];
+display(120);
+window.requestAnimationFrame(sample);
+tick(clock + 50);
+assert.equal(current.rate(), 120);
+for (const hz of [144, 240, 60, 288, 120]) {
+  window.requestAnimationFrame(sample);
+  assert.equal(timers.size, 1);
+  const before = calls.length;
+  display(hz);
+  assert.equal(timers.size, 0);
+  assert.equal(current.rate(), hz);
+  tick(clock + 10);
+  assert.equal(calls.length, before + 1);
+}
+window.requestAnimationFrame(sample);
+assert.equal(timers.size, 1);
+clock += 1;
+listeners.get('keydown')({isTrusted:true});
+assert.equal(timers.size, 0);
+tick(clock);
+assert.equal(calls.at(-1), clock);
+setPace(120, true);
+window.requestAnimationFrame(sample);
+assert.equal(timers.size, 0);
+tick(clock + 10);
+pagehide();
+assert.equal(current.rate(), 0);
+
+// Simulate native callbacks arriving every 0.5 ms after the wake timer.
+for (const hz of [60, 120, 144, 240, 288]) {
+  display(hz);
+  const begin = clock + 100;
+  let rendered = 0;
+  function drawDisplay() {
+    rendered++;
+    if (rendered <= hz) window.requestAnimationFrame(drawDisplay);
+  }
+  window.requestAnimationFrame(drawDisplay);
+  tick(begin);
+  for (let step = 1; step <= 2010 && rendered <= hz; step++) {
+    const now = begin + step / 2;
+    if (timers.size && now - clock >= lastDelay) {
+      const [token, fn] = timers.entries().next().value;
+      timers.delete(token);
+      fn();
+    }
+    if (queue.size) tick(now);
+  }
+  assert.equal(rendered, hz + 1);
+  assert.ok(Math.abs(clock - begin - 1000) < 5);
+  pagehide();
+}

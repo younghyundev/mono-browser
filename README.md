@@ -8,6 +8,8 @@ Mono Browser is a single-window browser for web games on macOS and Windows. Save
 
 [Download the latest release](https://github.com/younghyundev/mono-browser/releases/latest) for Apple Silicon Macs or Windows x64. Extract the entire ZIP. The macOS build is ad hoc signed and unnotarized. The Windows build is unsigned. Each release includes SHA-256 checksums.
 
+**New in v0.2.0** — Sync remains the default. After restarting in Uncapped mode, you can [choose a Pace setting](#pace-experimental) for each site. Try **240 Low Latency** for quicker callbacks after input, **Adaptive** for changing workloads, or **Match Display Rate** to limit callbacks on slower displays.
+
 [CPU use by compositor thread](bench/compositor-cpu.md) compares three pacing targets in a single-player session.
 
 ## Mono vs. Chrome
@@ -24,6 +26,10 @@ We ran the same 10.12-second section of one 3D web game three times per setting 
 
 Draws are Chromium DrawFrame events. The monitor may show fewer frames. Key press time runs from a synthetic event to the next page callback. Rates, key times and CPU are medians across runs. The longest gap and total gap count cover all three runs. CPU includes tracing overhead, with 100% representing one core. [Test setup](bench/game-compare.md) · [All nine runs](bench/game-compare.csv)
 
+### Input and presentation feedback
+
+In eight single-player runs, Pace 240 LL and Adaptive Pace reached medians of 243 and 288 callbacks/s. Both recorded 120 Chromium presentation feedback groups/s. Median time from a synthetic key press to matched feedback was 15.05 ms (8 of 12 presses) and 17.72 ms (12 of 12). Uneven coverage limits the comparison. Physical display latency was not measured. [Methods and results (Korean)](bench/input-feedback.md)
+
 ### Orbit WebGL 2 benchmark
 
 On an Apple M4 Pro running the Orbit WebGL 2 scene, Chrome and Mono’s default Sync mode both recorded about 120 callbacks per second. **Pace 240 had the shortest wait from a key or mouse press to the next callback.** Uncapped 1x alone delivered the most callbacks, but also the longest callback gap. Input priority can push Pace above its 240 target.
@@ -37,7 +43,11 @@ On an Apple M4 Pro running the Orbit WebGL 2 scene, Chrome and Mono’s default 
 
 Rates and input times are medians of four runs per mode. Gap counts and maxima cover all four runs. These are page callbacks and synthetic inputs. Displayed FPS, physical input latency and live gameplay may differ. [Method and commands](#reproduce-the-input-comparison-on-macos) · [Results by run](bench/chrome-input.csv)
 
-## Restart experiment · font reuse
+## Restart timing
+
+In eight single-player restarts, temporarily skipping Adaptive Pace waits increased the median longest callback gap from 178.5 to 187.1 ms. Mono keeps the existing scheduling behavior. In a separate local Orbit test, spreading pixel work across frames reduced the longest gap from 184.3 to 4.3 ms and added 6.3 ms to processing. That approach requires changes in the game. [Methods and results (Korean)](bench/restart-timing.md)
+
+### Font reuse
 
 **Research only.** Released builds do not reuse font objects. In one 3D web game, reusing two previously loaded fonts shortened the frame interval that included font setup by **61%**. The longest pause during restart stayed around 171 ms.
 
@@ -97,6 +107,10 @@ The HUD shows the time from the latest key press (**Key→rAF**) or mouse button
 
 On macOS, pause the game before choosing **Game → Request Memory Cleanup (Pause First)**. It requests one garbage collection from the current page and does not pause the game. In a [memory test](bench/kart-resident.md), update callbacks stopped for about 106 ms and memory savings diminished over time.
 
+In a separate [Adaptive Pace memory test](bench/adaptive-memory.md), median renderer RSS grew by 209 MiB across eight restarts. During a pause, renderer RSS fell by 766 MiB over a 30-second observation window before manual cleanup. The request interrupted callbacks for 113.5 ms. Pace now releases oversized callback lists after demand drops. The measured savings came from a synthetic burst of 250,000 callbacks.
+
+**V8 compiler comparison.** In four single-player restarts per setting, disabling Maglev increased the median longest callback gap from 187.15 to 194.70 ms. Play stayed near 286 callbacks/s. Mono keeps the default compiler settings. [Game and local test results (Korean)](bench/v8-tiers.md)
+
 The Mac-only **Game → V8 64 MiB (Experimental)** can be tried once. The [V8 experiment](bench/kart-v8.md) observed fewer collections during a run and higher renderer memory use. Quit with ⌘Q and reopen to apply changes. The setting remains enabled until explicitly turned off.
 
 ### Site performance profiles
@@ -111,7 +125,15 @@ Rendering mode and V8 settings apply to the whole app. In Sync, Mono applies onl
 
 ### Pace (experimental)
 
-Restart in any **Uncapped** mode. Open an HTTP or HTTPS game page. On macOS choose **Game → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 288 and off. On either platform, click the game area to use the shortcuts below.
+Restart in any **Uncapped** mode. Open an HTTP or HTTPS game page. On macOS choose **Game → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 240 LL, 288, Adaptive, Display and off. On either platform, click the game area to use the shortcuts below.
+
+**Pace 240 Low Latency (Experimental)** is available from the Pace menu on macOS and as **P 240 LL** on Windows. It lets key and mouse button changes advance the next callback to a target of 0.75 ms after the previous one, down from 1.5 ms. Shift+F8 selects regular Pace 240. You can save either option per site. [Timing and CPU measurements](bench/low-latency.md)
+
+**Match Display Rate (Experimental)** uses the screen's reported refresh rate as the target for page callbacks. Choose it in the Pace menu or cycle to **D 120** on Windows (the number follows your screen). Mono checks the window's screen every second and saves the mode per site. macOS supplies the maximum rate and Windows supplies the current display mode. The target range is 60–288 callbacks/s with a fallback of 120. This does not synchronize frames to the monitor. In a short 120 Hz game test, CPU use fell by about 11.5% relative to 240 LL as the callback rate dropped from 240 to 120 per second. [CPU and presentation measurements](bench/display-rate.md)
+
+**Adaptive Pace (Experimental)** starts at 240 and moves between 120, 180, 240 and 288 callbacks per second as the workload changes. It keeps the low-latency input setting. Select it in the Pace menu or cycle to **P Auto** on Windows. You can save it per site. In an earlier test of one 3D game (12 runs per mode), 240 LL delivered 240.4 callbacks/s with a 1% Low of 188.8. The original Adaptive Pace reached 275.9 callbacks/s with a 1% Low of 167.9.
+
+Adaptive Pace now accepts a browser tick up to 0.5 ms early at 240 and 288. In a separate comparison (four runs per version), median callback 1% Low rose from 168.6 to 192.6 while throughput stayed near 276 callbacks/s. These figures describe callback timing. Displayed FPS was not measured. [Measurements and limitations](bench/adaptive-pace.md)
 
 Pace adjusts animation callbacks on the main page. Actual display rates vary. Games using embedded frames, workers or previously cached callbacks may be unaffected. If a game behaves unexpectedly, turn Pace off, update any saved profile and reload.
 
@@ -121,7 +143,7 @@ Pace adjusts animation callbacks on the main page. Actual display rates vary. Ga
 | Shift+F8 | Pace 240 | 240 |
 | Shift+F9 | Pace 288 (experimental) | 288 |
 
-Select the active mode again to turn it off. Switching targets takes effect immediately. Reloading restores saved Pace settings or turns Pace off if none are saved. All three modes bring the next callback forward when you press or release a key or mouse button. Mouse movement does not trigger this behavior. See [keyboard and mouse timing](bench/pace-input.md) and [Pace startup measurements](bench/pace-startup.md).
+Select the active mode again to turn it off. Switching targets takes effect immediately. Reloading restores saved Pace settings or turns Pace off if none are saved. All Pace modes bring the next callback forward when you press or release a key or mouse button. Mouse movement does not trigger this behavior. See [keyboard and mouse timing](bench/pace-input.md) and [Pace startup measurements](bench/pace-startup.md).
 
 ## Orbit benchmark
 
