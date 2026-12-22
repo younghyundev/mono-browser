@@ -74,7 +74,7 @@ class FeedbackTrace:
         return trace
 
 
-def run(url, immediate):
+def run(url, immediate, *, display_hz=None, cpu=False):
     trace = FeedbackTrace()
     with orbit_session("Mono", APPS["Mono"], one_x=True, probe_url=url, on_event=trace.receive) as call:
         def js(expr):
@@ -94,9 +94,19 @@ def run(url, immediate):
             if pace.count("(fast || nextAuto) ? .75 :") != 1:
                 raise ValueError("Unexpected pacing source")
             pace = pace.replace("(fast || nextAuto) ? .75 :", "(fast || nextAuto) ? 0 :")
-        js(pace + "(240,true,location.origin,true)")
+        if display_hz is not None:
+            if immediate or not 60 <= display_hz <= 288:
+                raise ValueError("Invalid display configuration")
+            js(pace + f"({display_hz},true,location.origin,false,false,true)")
+        else:
+            js(pace + "(240,true,location.origin,true)")
         js(SCENE)
         time.sleep(1.7)
+        if cpu:
+            import cpu_usage
+            before = cpu_usage.snapshot(call.pid)
+            time.sleep(2)
+            usage = cpu_usage.percent(before, cpu_usage.snapshot(call.pid))
         call("Tracing.start", categories="-*,cc,benchmark,latencyInfo,blink.user_timing,disabled-by-default-devtools.timeline.frame",
              transferMode="ReportEvents")
         time.sleep(.15)
@@ -120,7 +130,8 @@ def run(url, immediate):
         sample = trace.extract(data)
         if not sample["inputs"]:
             raise RuntimeError("Missing EventLatency records")
-        return measure(sample)
+        result = measure(sample)
+        return (*result, usage) if cpu else result
 
 
 if __name__ == "__main__":

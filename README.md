@@ -123,9 +123,11 @@ Rendering mode and V8 settings apply to the whole app. In Sync, Mono applies onl
 
 ### Pace (experimental)
 
-Restart in any **Uncapped** mode. Open an HTTP or HTTPS game page. On macOS choose **Game → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 240 LL, 288, Adaptive and off. On either platform, click the game area to use the shortcuts below.
+Restart in any **Uncapped** mode. Open an HTTP or HTTPS game page. On macOS choose **Game → Pace (Uncapped)**. On Windows click **Pace** to cycle through 120, 240, 240 LL, 288, Adaptive, Display and off. On either platform, click the game area to use the shortcuts below.
 
 **Pace 240 Low Latency (Experimental)** is available from the Pace menu on macOS and as **P 240 LL** on Windows. It lets key and mouse button changes advance the next callback to a target of 0.75 ms after the previous one, down from 1.5 ms. Shift+F8 selects regular Pace 240. You can save either option per site. [Timing and CPU measurements](bench/low-latency.md)
+
+**Match Display Rate (Experimental)** uses the screen's reported refresh rate as the target for page callbacks. Choose it in the Pace menu or cycle to **D 120** on Windows (the number follows your screen). Mono checks the window's screen every second and saves the mode per site. macOS supplies the maximum rate and Windows supplies the current display mode. The target range is 60–288 callbacks/s with a fallback of 120. This does not synchronize frames to the monitor. In a short 120 Hz game test, CPU use fell by about 11.5% relative to 240 LL as the callback rate dropped from 240 to 120 per second. [CPU and presentation measurements](bench/display-rate.md)
 
 **Adaptive Pace (Experimental)** starts at 240 and moves between 120, 180, 240 and 288 callbacks per second as the workload changes. It keeps the low-latency input setting. Select it in the Pace menu or cycle to **P Auto** on Windows. You can save it per site. In an earlier test of one 3D game (12 runs per mode), 240 LL delivered 240.4 callbacks/s with a 1% Low of 188.8. The original Adaptive Pace reached 275.9 callbacks/s with a 1% Low of 167.9.
 

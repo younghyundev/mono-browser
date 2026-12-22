@@ -4,6 +4,11 @@
 #include "tests/cefsimple/simple_handler.h"
 #include "tests/cefsimple/mono_commands.h"
 #include "include/cef_parser.h"
+#include "include/base/cef_callback.h"
+#include "include/wrapper/cef_closure_task.h"
+#if defined(OS_MAC)
+int MonoDisplayHz(void* handle);
+#endif
 #include "include/cef_command_line.h"
 #include "tests/cefsimple/orbit.h"
 #include "tests/cefsimple/heroes.h"
@@ -346,7 +351,28 @@ std::string SiteOrigin(const std::string& url) {
   return origin;
 }
 
-enum class PaceVariant { Standard, LowLatency, Adaptive };
+enum class PaceVariant { Standard, LowLatency, Adaptive, Display };
+
+int DisplayTarget(CefRefPtr<CefFrame> frame) {
+  auto browser = frame->GetBrowser();
+  if (!browser) return 120;
+  auto handle = browser->GetHost()->GetWindowHandle();
+  int hz = 0;
+#if defined(OS_MAC)
+  hz = MonoDisplayHz(handle);
+#elif defined(OS_WIN)
+  MONITORINFOEXW monitor{};
+  monitor.cbSize = sizeof(monitor);
+  DEVMODEW mode{};
+  mode.dmSize = sizeof(mode);
+  if (handle && GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &monitor) &&
+      EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode)) {
+    hz = static_cast<int>(mode.dmDisplayFrequency);
+  }
+#endif
+  if (hz < 2) return 120;
+  return hz < 60 ? 60 : hz > 288 ? 288 : hz;
+}
 
 struct SiteSettings {
   DensityController::Mode density;
@@ -367,11 +393,12 @@ class SiteProfiles {
       std::string origin, option, extra;
       int mode, hz;
       if (!(row >> origin >> mode >> hz) ||
-          ((row >> option) && ((option != "ll" && option != "adaptive") || hz != 240 || (row >> extra))) ||
+          ((row >> option) && ((option != "ll" && option != "adaptive" && option != "display") || hz != 240 || (row >> extra))) ||
           origin != SiteOrigin(origin) || mode < DensityController::Native ||
           mode > DensityController::Automatic ||
           (hz != 0 && hz != 120 && hz != 240 && hz != 288)) continue;
-      auto variant = option == "adaptive" ? PaceVariant::Adaptive :
+      auto variant = option == "display" ? PaceVariant::Display :
+                     option == "adaptive" ? PaceVariant::Adaptive :
                      option == "ll" ? PaceVariant::LowLatency : PaceVariant::Standard;
       entries_[origin] = {static_cast<DensityController::Mode>(mode), hz, variant};
     }
@@ -392,7 +419,8 @@ class SiteProfiles {
     std::ofstream out(tmp, std::ios::trunc);
     for (const auto& [site, value] : next)
       out << site << '\t' << value.density << '\t' << value.pace
-          << (value.variant == PaceVariant::Adaptive ? "\tadaptive" :
+          << (value.variant == PaceVariant::Display ? "\tdisplay" :
+              value.variant == PaceVariant::Adaptive ? "\tadaptive" :
               value.variant == PaceVariant::LowLatency ? "\tll" : "") << '\n';
     out.close();
     std::error_code ec;
@@ -416,12 +444,14 @@ class PaceKeys : public CefKeyboardHandler {
   PaceVariant variant = PaceVariant::Standard;
 
   std::string Label() const {
+    if (variant == PaceVariant::Display) return "D " + std::to_string(display_hz_);
     if (variant == PaceVariant::Adaptive) return "P Auto";
     if (variant == PaceVariant::LowLatency) return "P 240 LL";
     return pace ? "P " + std::to_string(pace) : "Pace";
   }
 
   static PaceVariant Variant(int command) {
+    if (command == PaceDisplay) return PaceVariant::Display;
     if (command == PaceAdaptive) return PaceVariant::Adaptive;
     if (command == PaceLowLatency) return PaceVariant::LowLatency;
     return PaceVariant::Standard;
@@ -430,6 +460,7 @@ class PaceKeys : public CefKeyboardHandler {
   static int Rate(int command) {
     switch (command) {
       case Pace120: return 120;
+      case PaceDisplay:
       case PaceAdaptive:
       case PaceLowLatency:
       case Pace240: return 240;
@@ -445,13 +476,20 @@ class PaceKeys : public CefKeyboardHandler {
     value->SetString(origin);
     auto encoded = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
     if (encoded.empty()) return;
+    ++generation_;
+    // Like Adaptive, Display uses 240 as a profile tag. Resolve the actual
+    // target on the current monitor, never from the saved numeric field.
+    const bool display = next == PaceVariant::Display;
+    display_hz_ = display ? DisplayTarget(frame) : 0;
     frame->ExecuteJavaScript(std::string(kToggleKartPacing) + "(" +
-                             std::to_string(hz ? hz : pace) +
+                             std::to_string(display ? display_hz_ : hz ? hz : pace) +
                              (hz ? ",true," : ",false,") + encoded +
-                             (next == PaceVariant::Adaptive ? ",true,true)" :
+                             (display ? ",false,false,true)" :
+                              next == PaceVariant::Adaptive ? ",true,true)" :
                               next == PaceVariant::LowLatency ? ",true)" : ")"), {}, 0);
     pace = hz;
     variant = next;
+    if (display) Watch(frame);
 #if defined(OS_WIN)
     auto view = CefBrowserView::GetForBrowser(frame->GetBrowser());
     auto window = view ? view->GetWindow() : nullptr;
@@ -488,6 +526,21 @@ class PaceKeys : public CefKeyboardHandler {
     return true;
   }
  private:
+  int display_hz_ = 0;
+  unsigned generation_ = 0;
+
+  void Watch(CefRefPtr<CefFrame> frame) {
+    CefPostDelayedTask(TID_UI, base::BindOnce(&PaceKeys::Refresh,
+                       CefRefPtr<PaceKeys>(this), frame, generation_), 1000);
+  }
+
+  void Refresh(CefRefPtr<CefFrame> frame, unsigned generation) {
+    if (generation != generation_ || variant != PaceVariant::Display ||
+        !frame->IsValid() || !frame->IsMain()) return;
+    if (DisplayTarget(frame) != display_hz_) Apply(frame, 240, PaceVariant::Display);
+    else Watch(frame);
+  }
+
   IMPLEMENT_REFCOUNTING(PaceKeys);
 };
 
@@ -714,7 +767,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     bar->GetViewForID(AutoDensity)->AsButton()->SetTooltipText(
         "자동 배율 1 → 0.85 → 0.675 · 다시 누르면 기본 배율로 돌아갑니다.");
     add(CyclePace, "Pace");
-    bar->GetViewForID(CyclePace)->AsButton()->SetTooltipText("Uncapped: 120 / 240 / 240 LL / 288 / Adaptive / Off");
+    bar->GetViewForID(CyclePace)->AsButton()->SetTooltipText("Uncapped: 120 / 240 / 240 LL / 288 / Adaptive / Display / Off");
     add(SaveProfile, "Profile");
     bar->GetViewForID(SaveProfile)->AsButton()->SetTooltipText("Save scale and Pace for this site");
     add(DeleteProfile, "Clear");
@@ -920,6 +973,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         break;
       }
       case Pace120:
+      case PaceDisplay:
       case PaceAdaptive:
       case PaceLowLatency:
       case Pace288:
@@ -975,6 +1029,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         address_->SelectAll(false);
         break;
       case Pace120:
+      case PaceDisplay:
       case PaceAdaptive:
       case PaceLowLatency:
       case Pace288:
@@ -982,8 +1037,10 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       case CyclePace:
         if (auto keys = client_->keys(); keys && !SiteOrigin(frame->GetURL().ToString()).empty()) {
           if (command == CyclePace) {
-            if (keys->variant == PaceVariant::Adaptive)
+            if (keys->variant == PaceVariant::Display)
               keys->Apply(frame, 0);
+            else if (keys->variant == PaceVariant::Adaptive)
+              keys->Apply(frame, 240, PaceVariant::Display);
             else if (keys->pace == 288)
               keys->Apply(frame, 240, PaceVariant::Adaptive);
             else if (keys->pace == 240 && keys->variant == PaceVariant::Standard)

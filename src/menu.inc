@@ -1,3 +1,11 @@
+int MonoDisplayHz(void* handle) {
+  NSView* view = (__bridge NSView*)handle;
+  if (@available(macOS 12.0, *)) {
+    return static_cast<int>(view.window.screen.maximumFramesPerSecond);
+  }
+  return 0;
+}
+
 - (void)monoCommand:(NSMenuItem*)item {
   mono::Perform((int)item.tag);
 }
@@ -84,6 +92,7 @@
   [game addItem:[NSMenuItem separatorItem]];
   NSMenu* pace = menu(game, @"Pace (Uncapped)");
   game.itemArray.lastObject.toolTip = text(@"모든 Uncapped 모드에서 웹페이지의 갱신 빈도를 조절합니다.", @"Adjust page update frequency in any Uncapped mode.");
+  add(pace, text(@"화면 주사율에 맞춤 (실험)", @"Match Display Rate (Experimental)"), mono::PaceDisplay, @"");
   add(pace, text(@"자동 Pace (실험)", @"Adaptive Pace (Experimental)"), mono::PaceAdaptive, @"");
   add(pace, @"Pace 120 (⇧F7)", mono::Pace120, @"");
   add(pace, @"Pace 240 (⇧F8)", mono::Pace240, @"");

@@ -527,3 +527,59 @@ tick(clock + 10);
 assert.equal(delivered, 4097);
 assert.equal(window.snapshotSize(), 1);
 pagehide();
+
+// Display mode follows monitor changes without losing queued callbacks.
+const display = hz => setPace(hz, true, context.location.origin, false, false, true);
+const current = window[Symbol.for('mono.kart.pacing')];
+display(120);
+window.requestAnimationFrame(sample);
+tick(clock + 50);
+assert.equal(current.rate(), 120);
+for (const hz of [144, 240, 60, 288, 120]) {
+  window.requestAnimationFrame(sample);
+  assert.equal(timers.size, 1);
+  const before = calls.length;
+  display(hz);
+  assert.equal(timers.size, 0);
+  assert.equal(current.rate(), hz);
+  tick(clock + 10);
+  assert.equal(calls.length, before + 1);
+}
+window.requestAnimationFrame(sample);
+assert.equal(timers.size, 1);
+clock += 1;
+listeners.get('keydown')({isTrusted:true});
+assert.equal(timers.size, 0);
+tick(clock);
+assert.equal(calls.at(-1), clock);
+setPace(120, true);
+window.requestAnimationFrame(sample);
+assert.equal(timers.size, 0);
+tick(clock + 10);
+pagehide();
+assert.equal(current.rate(), 0);
+
+// Simulate native callbacks arriving every 0.5 ms after the wake timer.
+for (const hz of [60, 120, 144, 240, 288]) {
+  display(hz);
+  const begin = clock + 100;
+  let rendered = 0;
+  function drawDisplay() {
+    rendered++;
+    if (rendered <= hz) window.requestAnimationFrame(drawDisplay);
+  }
+  window.requestAnimationFrame(drawDisplay);
+  tick(begin);
+  for (let step = 1; step <= 2010 && rendered <= hz; step++) {
+    const now = begin + step / 2;
+    if (timers.size && now - clock >= lastDelay) {
+      const [token, fn] = timers.entries().next().value;
+      timers.delete(token);
+      fn();
+    }
+    if (queue.size) tick(now);
+  }
+  assert.equal(rendered, hz + 1);
+  assert.ok(Math.abs(clock - begin - 1000) < 5);
+  pagehide();
+}

@@ -2,7 +2,7 @@
 
 // Per-document experiment. Keep Chromium's scheduling for background tabs,
 // preserve callback timestamps and never issue catch-up bursts after a stall.
-constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = location.origin, lowLatency = false, adaptive = false) => {
+constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = location.origin, lowLatency = false, adaptive = false, display = false) => {
   if (!/^https?:$/.test(location.protocol) || location.origin !== expectedOrigin) return;
   const key = Symbol.for('mono.kart.pacing');
   if (!window[key]) {
@@ -23,7 +23,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
 
     // Use completed callback work and delivered intervals, not GPU utilization.
     const rates = [120, 180, 240, 288];
-    let auto = false, level = 2, work = 0;
+    let matchDisplay = false, auto = false, level = 2, work = 0;
     let since = 0, samples = 0, late = 0, spare = 0, good = 0, retry = 0;
     function resetWindow(now) {
       since = now;
@@ -82,6 +82,11 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
 
     function schedule() {
       const wait = deadline - performance.now();
+      // Sleep through most of the interval, then let native ticks finish it.
+      if (matchDisplay && !delayed && wait >= 2 && !document.hidden) {
+        timer = setTimeout(wake, Math.floor(wait - 1));
+        return;
+      }
       if (!delayed || wait < 1) return wake();
       // After repeated stalls, start the 240 Hz timer slightly early.
       // Let input advance the deadline during the final fraction of a frame.
@@ -176,16 +181,17 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
       if (!pending.delete(id >>> 0)) cancel.call(window, id);
     }
 
-    window[key] = (hz, desired, fast = false, adapt = false) => {
+    window[key] = (hz, desired, fast = false, adapt = false, match = false) => {
       const nextAuto = hz === 240 && adapt;
-      const spacing = hz === 240 && (fast || nextAuto) ? .75 : hz === 288 ? 1 : 1.5;
+      const spacing = match ? .75 : hz === 240 && (fast || nextAuto) ? .75 : hz === 288 ? 1 : 1.5;
       const wasEnabled = enabled;
-      const sameMode = auto === nextAuto && (auto || period === 1000 / hz);
+      const sameMode = matchDisplay === match && auto === nextAuto && (auto || period === 1000 / hz);
       enabled = desired ?? (!enabled || !sameMode || inputSpacing !== spacing);
       if (enabled === wasEnabled && (!enabled || sameMode)) {
         inputSpacing = spacing;
         return enabled;
       }
+      matchDisplay = enabled && match;
       auto = enabled && nextAuto;
       level = 2;
       work = good = retry = 0;
@@ -218,9 +224,9 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
       if (enabled) window[key](240, false);
     }, true);
   }
-  const active = window[key](target, desired, lowLatency, adaptive);
+  const active = window[key](target, desired, lowLatency, adaptive, display);
   const notice = document.createElement('div');
-  const label = adaptive && target === 240 ? 'Adaptive' :
+  const label = display ? 'Display ' + target : adaptive && target === 240 ? 'Adaptive' :
     target + (target === 240 && lowLatency ? ' LL' : '');
   notice.textContent = active ? 'Mono · Pace ' + label : 'Mono · Uncapped';
   notice.style.cssText = 'position:fixed;top:12px;left:12px;padding:8px 12px;' +

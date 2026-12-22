@@ -82,8 +82,24 @@ def check(exe):
             expect(.85, True)
             click("자동 Pace (실험)", pace_menu)
             expect(.85, False)
+            display = "화면 주사율에 맞춤 (실험)"
+            click(display, pace_menu)
+            expect(.85, True)
+            rate = "window[Symbol.for('mono.kart.pacing')].rate()"
+            target = js(rate)
+            assert 60 <= target <= 288
+            click(SAVE)
+            wait(lambda: path.read_text().split() == [first.rstrip("/"), "2", "240", "display"])
+            navigate(second)
+            expect(1, False)
+            navigate(first)
+            expect(.85, True)
+            assert js(rate) == target
+            print(f"Verified Display Pace restore at {target} callbacks/s")
             click("Pace 240 (⇧F8)", pace_menu)
             expect(.85, True)
+            time.sleep(1.2)
+            assert js(rate) == 240
             click(SAVE)
             wait(lambda: path.read_text().split() == [first.rstrip("/"), "2", "240"])
             navigate(second)
