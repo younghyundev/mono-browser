@@ -73,6 +73,9 @@ if mac:
     header = '#include "tests/cefsimple/mono_commands.h"'
     if header not in code:
         code = code.replace("@interface SimpleAppDelegate", header + "\n\n@interface SimpleAppDelegate", 1)
+    focus = '#include "tests/cefsimple/game_focus_mac.h"'
+    if focus not in code:
+        code = code.replace(header, header + "\n" + focus, 1)
     start = code.index("// Create the application on the UI thread.")
     end = code.index("  // Set the delegate", start)
     main.write_text(code[:start] + "// Create the application on the UI thread.\n"

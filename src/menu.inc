@@ -6,11 +6,40 @@ int MonoDisplayHz(void* handle) {
   return 0;
 }
 
+- (void)applicationWillResignActive:(NSNotification*)note {
+  game_focus::Stop();
+}
+
+- (void)applicationDidBecomeActive:(NSNotification*)note {
+  if (game_focus::requested) game_focus::requested = game_focus::Start();
+}
+
+- (void)toggleGameFocus:(NSMenuItem*)item {
+  if (game_focus::requested) {
+    game_focus::requested = false;
+    game_focus::Stop();
+    return;
+  }
+  if (!NSApp.active) return;
+  game_focus::requested = game_focus::Start();
+  if (game_focus::requested) return;
+  NSAlert* alert = [[NSAlert alloc] init];
+  alert.messageText = mono::koreanMenu ? @"게임 집중 모드를 켤 수 없습니다" : @"Game Focus Mode is off";
+  alert.informativeText = mono::koreanMenu
+      ? @"시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 Mono Browser를 허용한 뒤 다시 시도하세요."
+      : @"Allow Mono Browser in System Settings → Privacy & Security → Accessibility, then try again.";
+  [alert runModal];
+}
+
 - (void)monoCommand:(NSMenuItem*)item {
   mono::Perform((int)item.tag);
 }
 
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
+  if (item.action == @selector(toggleGameFocus:)) {
+    item.state = game_focus::requested ? NSControlStateValueOn : NSControlStateValueOff;
+    return YES;
+  }
   if (item.action != @selector(monoCommand:)) return YES;
   auto state = mono::Status((int)item.tag);
   item.state = state.checked ? NSControlStateValueOn : NSControlStateValueOff;
@@ -75,6 +104,12 @@ int MonoDisplayHz(void* handle) {
   add(hero, text(@"푸른 크롬", @"Blue Chrome"), mono::HeroOrbit, @"");
 
   NSMenu* game = menu(bar, text(@"게임", @"Game"));
+  NSMenuItem* focusMode = [game addItemWithTitle:text(@"게임 집중 모드", @"Game Focus Mode")
+                                           action:@selector(toggleGameFocus:) keyEquivalent:@""];
+  focusMode.target = self;
+  focusMode.toolTip = text(@"Mono 사용 중 ⌃↑, ⌃←, ⌃→를 일반 방향키로 전달합니다. 손쉬운 사용 권한이 필요합니다.",
+                           @"Send ⌃↑, ⌃← and ⌃→ as plain arrows while Mono is active. Requires Accessibility access.");
+  [game addItem:[NSMenuItem separatorItem]];
   NSMenu* render = menu(game, text(@"렌더링 모드 (재시작 후 적용)", @"Rendering Mode (Restart Required)"));
   add(render, @"Sync", mono::ChooseSync, @"");
   add(render, @"Uncapped", mono::ChooseUncapped, @"");

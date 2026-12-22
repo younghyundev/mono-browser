@@ -58,6 +58,11 @@ jobs:
       - run: python build.py
         env:
           PYTHONUTF8: '1'
+      - name: Test Game Focus Mode
+        if: runner.os == 'macOS'
+        run: |
+          clang++ -std=c++17 -framework Cocoa -framework CoreGraphics bench/test_game_focus.mm -o "$RUNNER_TEMP/test_game_focus"
+          "$RUNNER_TEMP/test_game_focus"
       - name: Package macOS
         if: runner.os == 'macOS'
         run: |

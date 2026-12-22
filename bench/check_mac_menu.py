@@ -89,6 +89,8 @@ def check(exe, skip_focus=False):
 
         for item in ("편집", "이동", "보기", "게임"):
             assert applescript(pid, f'return exists menu bar item "{item}" of bar') == "true"
+        focus = 'menu item "게임 집중 모드" of menu 1 of menu bar item "게임" of bar'
+        assert applescript(pid, f"return exists {focus}") == "true"
         pace = 'menu 1 of menu item "Pace (Uncapped)" of menu 1 of menu bar item "게임" of bar'
         for label in ("Pace 120 (⇧F7)", "Pace 240 (⇧F8)", "Pace 288 (실험 · ⇧F9)"):
             assert applescript(pid, f'return exists menu item "{label}" of {pace}') == "true"
@@ -159,7 +161,7 @@ def check_english(exe):
             assert applescript(call.pid, f'return exists menu bar item "{name}" of bar') == "true"
         view = 'menu 1 of menu bar item "View" of bar'
         game = 'menu 1 of menu bar item "Game" of bar'
-        for label in ("Auto Scale", "Rendering Mode (Restart Required)", "Save Performance Settings for This Site"):
+        for label in ("Game Focus Mode", "Auto Scale", "Rendering Mode (Restart Required)", "Save Performance Settings for This Site"):
             assert applescript(call.pid, f'return exists menu item "{label}" of {game}') == "true"
         applescript(call.pid, f'click menu item "Compact Window (864 × 486)" of {view}')
         deadline = time.monotonic() + 5
