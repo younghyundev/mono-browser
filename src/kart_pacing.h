@@ -14,6 +14,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
     function remember(_, id) {
       batch[count++] = id;
     }
+    const fastSpacing = .4;
     let period = 0, inputSpacing = 1.5;
     let last = -Infinity, enabled = false, queued = false, deadline = 0, serial = 0xffffffff;
 
@@ -100,7 +101,9 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
           };
         }
         turns = 0;
-        timer = setTimeout(refine, Math.max(1, wait - 1.2));
+        // A shorter final polling window avoids excess messages in fixed 240 LL.
+        const lead = inputSpacing === fastSpacing ? .8 : 1.2;
+        timer = setTimeout(refine, Math.max(1, wait - lead));
         return;
       }
       const cap = period === 1000 / 240 && wait < period + 1;
@@ -183,7 +186,8 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
 
     window[key] = (hz, desired, fast = false, adapt = false, match = false) => {
       const nextAuto = hz === 240 && adapt;
-      const spacing = match ? .75 : hz === 240 && (fast || nextAuto) ? .75 : hz === 288 ? 1 : 1.5;
+      const spacing = match || nextAuto ? .75 :
+        hz === 240 && fast ? fastSpacing : hz === 288 ? 1 : 1.5;
       const wasEnabled = enabled;
       const sameMode = matchDisplay === match && auto === nextAuto && (auto || period === 1000 / hz);
       enabled = desired ?? (!enabled || !sameMode || inputSpacing !== spacing);

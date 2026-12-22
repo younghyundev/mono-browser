@@ -89,6 +89,8 @@ def check(exe, skip_focus=False):
 
         for item in ("편집", "이동", "보기", "게임"):
             assert applescript(pid, f'return exists menu bar item "{item}" of bar') == "true"
+        for label in ("업데이트 확인…", "자동으로 업데이트 확인"):
+            assert applescript(pid, f'return exists menu item "{label}" of menu 1 of menu bar item 2 of bar') == "true"
         focus = 'menu item "게임 집중 모드" of menu 1 of menu bar item "게임" of bar'
         assert applescript(pid, f"return exists {focus}") == "true"
         pace = 'menu 1 of menu item "Pace (Uncapped)" of menu 1 of menu bar item "게임" of bar'
@@ -113,13 +115,17 @@ def check(exe, skip_focus=False):
         expect("!!document.getElementById('__mono_frame_meter')")
         click("보기", "성능 표시 (HUD)")
         expect("!!document.getElementById('__mono_frame_meter')", False)
+        # OS window decoration height varies. Scaling must preserve the initial viewport.
+        viewport = call("Runtime.evaluate", expression="[innerWidth, innerHeight]",
+                        returnByValue=True)["result"]["value"]
+        assert viewport[0] == 1280 and viewport[1] > 0, viewport
         click("게임", "저배율 (DPR 0.675)")
         expect("Math.abs(devicePixelRatio - .675) < .0001")
         click("게임", "저배율 (DPR 0.675)")
         expect("devicePixelRatio", 1)
         click("게임", "중간 배율 (DPR 0.85)")
         expect("Math.abs(devicePixelRatio - .85) < .0001")
-        expect("[innerWidth, innerHeight]", [1280, 717])
+        expect("[innerWidth, innerHeight]", viewport)
         click("게임", "저배율 (DPR 0.675)")
         expect("Math.abs(devicePixelRatio - .675) < .0001")
         click("게임", "중간 배율 (DPR 0.85)")
@@ -159,6 +165,8 @@ def check_english(exe):
     with orbit_session("Mono", exe, one_x=True, switches=("-AppleLanguages", "(en-US,ko)")) as call:
         for name in ("Edit", "Go", "View", "Game"):
             assert applescript(call.pid, f'return exists menu bar item "{name}" of bar') == "true"
+        for label in ("Check for Updates…", "Automatically Check for Updates"):
+            assert applescript(call.pid, f'return exists menu item "{label}" of menu 1 of menu bar item 2 of bar') == "true"
         view = 'menu 1 of menu bar item "View" of bar'
         game = 'menu 1 of menu bar item "Game" of bar'
         for label in ("Game Focus Mode", "Auto Scale", "Rendering Mode (Restart Required)", "Save Performance Settings for This Site"):

@@ -329,8 +329,8 @@ context.MessageChannel = class {
     close() { closed++; }
   };
 };
-function startRefinement(t) {
-  setPace(240, true);
+function startRefinement(t, fast = false) {
+  setPace(240, true, context.location.origin, fast);
   request(sample);
   tick(t);
   for (const start of [t,t+18]) {
@@ -340,13 +340,14 @@ function startRefinement(t) {
   }
   request(sample);
   const [token, fn] = timers.entries().next().value;
+  assert.ok(Math.abs(lastDelay - (.75 * 1000 / 240 - (fast ? .8 : 1.2))) < .001);
   timers.delete(token);
   clock = t+38;
   fn();
   assert.equal(queue.size, 0);
   assert.equal(messages.length, 1);
 }
-startRefinement(900);
+startRefinement(900, true);
 listeners.get('mousedown')({isTrusted:true});
 messages.shift()();
 assert.equal(queue.size, 1);
@@ -387,15 +388,15 @@ tick(1300);
 request(sample);
 setPace(240, true, context.location.origin, true);
 listeners.get('keydown')({isTrusted: true});
-tick(1300.5);
+tick(1300.3);
 assert.equal(calls.at(-1), 1300);
-tick(1300.75);
-assert.equal(calls.at(-1), 1300.75);
+tick(1300.4);
+assert.equal(calls.at(-1), 1300.4);
 setPace(240, true);
 request(sample);
 listeners.get('mouseup')({isTrusted: true});
-tick(1301.5);
-assert.equal(calls.at(-1), 1300.75);
+tick(1301.8);
+assert.equal(calls.at(-1), 1300.4);
 tick(1302.25);
 assert.equal(calls.at(-1), 1302.25);
 pagehide();
