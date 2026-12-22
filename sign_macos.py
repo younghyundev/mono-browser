@@ -1,4 +1,4 @@
-"""Sign Mono inside out using the local certificate selected on this Mac."""
+"""Sign Mono inside out with a local certificate or ad hoc signatures."""
 from pathlib import Path
 import plistlib
 import re
@@ -17,6 +17,14 @@ def sign_app(app, identity):
     identity = identity.strip().upper()
     if not re.fullmatch("[A-F0-9]{40}", identity):
         raise ValueError("Expected a 40-digit code signing certificate fingerprint")
+    _sign_bundle(app, identity)
+
+
+def sign_adhoc(app):
+    _sign_bundle(app, None)
+
+
+def _sign_bundle(app, identity):
     contents = app / "Contents"
     if bundle_id(contents / "Info.plist") != APP_ID:
         raise ValueError("Expected the Mono Browser bundle")
@@ -34,6 +42,10 @@ def sign_app(app, identity):
     def sign(path, identifier, child_changed=False):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", identifier):
             raise ValueError(f"Invalid identifier for {path.name}")
+        if identity is None:
+            subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-",
+                            "--identifier", identifier, str(path)], check=True)
+            return True
         requirement = f'designated => identifier "{identifier}" and certificate leaf = H"{identity}"'
         # Leave previously signed, unchanged components alone. Importantly,
         # a signature from a different certificate must not count as a hit.
@@ -56,6 +68,7 @@ def sign_app(app, identity):
     for helper in sorted(frameworks.glob("Mono Browser Helper*.app")):
         changed |= sign(helper, bundle_id(helper / "Contents/Info.plist"))
     sign(app, APP_ID, changed)
-    subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict",
-                    "-R=" + f'identifier "{APP_ID}" and certificate leaf = H"{identity}"',
-                    str(app)], check=True)
+    verify = ["/usr/bin/codesign", "--verify", "--deep", "--strict"]
+    if identity is not None:
+        verify.append(f'-R=identifier "{APP_ID}" and certificate leaf = H"{identity}"')
+    subprocess.run([*verify, str(app)], check=True)
