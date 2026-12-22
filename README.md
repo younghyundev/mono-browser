@@ -115,7 +115,9 @@ Restart in any **Uncapped** mode. Open an HTTP or HTTPS game page. On macOS choo
 
 **Pace 240 Low Latency (Experimental)** is available from the Pace menu on macOS and as **P 240 LL** on Windows. It lets key and mouse button changes advance the next callback to a target of 0.75 ms after the previous one, down from 1.5 ms. Shift+F8 selects regular Pace 240. You can save either option per site. [Timing and CPU measurements](bench/low-latency.md)
 
-**Adaptive Pace (Experimental)** starts at 240 and moves between 120, 180, 240 and 288 callbacks per second as the workload changes. It keeps the low-latency input setting. Select it in the Pace menu or cycle to **P Auto** on Windows. You can save it per site. In 12 runs per mode on one 3D game, median callbacks/s rose from 240.4 to 275.9, while 1% Low fell from 188.8 to 167.9. For steadier timing in this test, choose 240 LL. [Measurements and limitations](bench/adaptive-pace.md)
+**Adaptive Pace (Experimental)** starts at 240 and moves between 120, 180, 240 and 288 callbacks per second as the workload changes. It keeps the low-latency input setting. Select it in the Pace menu or cycle to **P Auto** on Windows. You can save it per site. In an earlier test of one 3D game (12 runs per mode), 240 LL delivered 240.4 callbacks/s with a 1% Low of 188.8. The original Adaptive Pace reached 275.9 callbacks/s with a 1% Low of 167.9.
+
+Adaptive Pace now accepts a browser tick up to 0.5 ms early at 240 and 288. In a separate comparison (four runs per version), median callback 1% Low rose from 168.6 to 192.6 while throughput stayed near 276 callbacks/s. These figures describe callback timing. Displayed FPS was not measured. [Measurements and limitations](bench/adaptive-pace.md)
 
 Pace adjusts animation callbacks on the main page. Actual display rates vary. Games using embedded frames, workers or previously cached callbacks may be unaffected. If a game behaves unexpectedly, turn Pace off, update any saved profile and reload.
 

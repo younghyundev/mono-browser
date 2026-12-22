@@ -458,3 +458,54 @@ assert.equal(scheduler.rate(), 240);
 pagehide();
 assert.equal(scheduler.rate(), 0);
 assert.equal(listeners.size, 0);
+
+// Accept a nearby tick without accumulating an earlier phase. The first
+// deadline after a reset is already at the 75% floor and cannot move up.
+adapt();
+const start = clock + 500;
+request(sample);
+tick(start);
+request(sample);
+tick(start + 3);
+assert.equal(calls.at(-1), start);
+tick(start + 3.2);
+assert.equal(calls.at(-1), start + 3.2);
+request(sample);
+tick(start + 6.7);
+assert.equal(calls.at(-1), start + 3.2);
+tick(start + 6.9);
+assert.equal(calls.at(-1), start + 6.9);
+request(sample);
+tick(start + 10.8);
+assert.equal(calls.at(-1), start + 6.9);
+tick(start + 11.1);
+assert.equal(calls.at(-1), start + 11.1);
+runFor(3200, 4.2);
+assert.equal(scheduler.rate(), 288);
+
+// After a long pause, the first two deadlines at 288 use the new period.
+const high = clock + 500;
+request(sample);
+tick(high);
+request(sample);
+tick(high + 2.5);
+assert.equal(calls.at(-1), high);
+tick(high + 2.7);
+assert.equal(calls.at(-1), high + 2.7);
+request(sample);
+tick(high + 5.7);
+assert.equal(calls.at(-1), high + 5.7);
+pagehide();
+
+// Fixed 240 LL still waits for the full deadline.
+setPace(240, true, context.location.origin, true);
+request(sample);
+tick(high + 100);
+request(sample);
+tick(high + 103.2);
+request(sample);
+tick(high + 107);
+assert.equal(calls.at(-1), high + 103.2);
+tick(high + 107.3);
+assert.equal(calls.at(-1), high + 107.3);
+pagehide();

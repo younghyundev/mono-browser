@@ -119,7 +119,10 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
 
     function step(t) {
       const now = performance.now();
-      if (pending.size && enabled && !delayed && now < deadline) {
+      // At high adaptive rates, use a nearby native tick instead of skipping
+      // it. Keep the original deadline as the phase anchor and the 75% floor.
+      if (pending.size && enabled && !delayed && now < deadline &&
+          !(auto && level >= 2 && deadline - now <= .5 && now - last >= .75 * period)) {
         skipped = true;
         raf.call(window, step);
         return;
