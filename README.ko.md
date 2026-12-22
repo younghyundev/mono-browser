@@ -8,6 +8,8 @@ Mono Browser는 macOS와 Windows에서 웹게임을 즐길 수 있는 단일 창
 
 [최신 릴리즈](https://github.com/younghyundev/mono-browser/releases/latest)에서 Apple Silicon Mac 또는 Windows x64용 ZIP을 받아 전체 압축을 풀어 주세요. macOS 빌드는 임시 서명만 적용했고 Apple 공증을 받지 않았습니다. Windows 빌드는 서명하지 않았습니다. 릴리즈마다 SHA-256 체크섬을 제공합니다.
 
+**v0.2.0의 새 기능** — 기본 설정은 Sync입니다. Uncapped 모드로 재시작하면 사이트마다 [Pace 설정](#pace-실험-기능)을 선택할 수 있습니다. 입력 후 다음 콜백을 앞당기려면 **240 저지연**, 부하에 따라 빈도를 조절하려면 **자동 Pace**, 주사율이 낮은 화면에서 콜백을 줄이려면 **화면 주사율에 맞춤**을 사용해 보세요.
+
 [합성 스레드별 CPU 측정](bench/compositor-cpu.md)에서 싱글 플레이 중 세 가지 프레임 목표를 비교했습니다.
 
 ## Chrome과 성능 비교

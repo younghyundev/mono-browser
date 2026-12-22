@@ -8,6 +8,8 @@ Mono Browser is a single-window browser for web games on macOS and Windows. Save
 
 [Download the latest release](https://github.com/younghyundev/mono-browser/releases/latest) for Apple Silicon Macs or Windows x64. Extract the entire ZIP. The macOS build is ad hoc signed and unnotarized. The Windows build is unsigned. Each release includes SHA-256 checksums.
 
+**New in v0.2.0** — Sync remains the default. After restarting in Uncapped mode, you can [choose a Pace setting](#pace-experimental) for each site. Try **240 Low Latency** for quicker callbacks after input, **Adaptive** for changing workloads, or **Match Display Rate** to limit callbacks on slower displays.
+
 [CPU use by compositor thread](bench/compositor-cpu.md) compares three pacing targets in a single-player session.
 
 ## Mono vs. Chrome
