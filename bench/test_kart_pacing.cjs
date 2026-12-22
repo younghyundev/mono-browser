@@ -509,3 +509,21 @@ assert.equal(calls.at(-1), high + 103.2);
 tick(high + 107.3);
 assert.equal(calls.at(-1), high + 107.3);
 pagehide();
+
+// A one-off spike must not leave a peak-sized scratch array behind.
+// Inspect the private array in the VM only, without adding a page API.
+const inspect = vm.runInContext(script.replace('function remember',
+  'window.snapshotSize = () => batch.length; function remember'), context);
+delete window[Symbol.for('mono.kart.pacing')];
+inspect(240, true);
+let delivered = 0;
+function burst() { delivered++; }
+for (let i = 0; i < 4096; ++i) window.requestAnimationFrame(burst);
+window.requestAnimationFrame(() => window.requestAnimationFrame(burst));
+tick(clock + 10);
+assert.equal(delivered, 4096);
+assert.equal(window.snapshotSize(), 0);
+tick(clock + 10);
+assert.equal(delivered, 4097);
+assert.equal(window.snapshotSize(), 1);
+pagehide();

@@ -97,6 +97,8 @@ The HUD shows the time from the latest key press (**Key→rAF**) or mouse button
 
 On macOS, pause the game before choosing **Game → Request Memory Cleanup (Pause First)**. It requests one garbage collection from the current page and does not pause the game. In a [memory test](bench/kart-resident.md), update callbacks stopped for about 106 ms and memory savings diminished over time.
 
+In a separate [Adaptive Pace memory test](bench/adaptive-memory.md), median renderer RSS grew by 209 MiB across eight restarts. During a pause, renderer RSS fell by 766 MiB over a 30-second observation window before manual cleanup. The request interrupted callbacks for 113.5 ms. Pace now releases oversized callback lists after demand drops. The measured savings came from a synthetic burst of 250,000 callbacks.
+
 The Mac-only **Game → V8 64 MiB (Experimental)** can be tried once. The [V8 experiment](bench/kart-v8.md) observed fewer collections during a run and higher renderer memory use. Quit with ⌘Q and reopen to apply changes. The setting remains enabled until explicitly turned off.
 
 ### Site performance profiles

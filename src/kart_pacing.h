@@ -9,7 +9,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
     const raf = window.requestAnimationFrame;
     const cancel = window.cancelAnimationFrame;
     const pending = new Map();
-    const batch = [];
+    let batch = [];
     let count = 0;
     function remember(_, id) {
       batch[count++] = id;
@@ -150,6 +150,9 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
         pending.delete(id);
         try { fn.call(window, t); } catch (error) { reportError(error); }
       }
+      // Keep scratch storage for steady workloads, but release a burst of
+      // IDs once the queue drains or shrinks substantially.
+      if (batch.length > 1024 && pending.size * 4 < batch.length) batch = [];
       if (enabled && auto) work = performance.now() - now;
       if (!enabled && !pending.size && window.cancelAnimationFrame === remove)
         window.cancelAnimationFrame = cancel;
