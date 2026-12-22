@@ -761,10 +761,19 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       win_sparkle_set_app_details(L"Mono Browser", L"Mono Browser", MONO_VERSION);
       win_sparkle_set_appcast_url(MONO_FEED);
       win_sparkle_set_shutdown_request_callback(RequestUpdateShutdown);
+      // Persist the initial opt-out before init, without resetting a saved choice.
+      win_sparkle_set_automatic_check_for_updates(win_sparkle_get_automatic_check_for_updates());
       win_sparkle_init();
       updates_ready_ = true;
     }
     bar->GetViewForID(CheckUpdates)->SetEnabled(updates_ready_);
+    bar->GetViewForID(CheckUpdates)->AsButton()->SetTooltipText(
+        "Check for updates. Updating a portable ZIP installs a separate copy.");
+    add(AutoUpdates, updates_ready_ && win_sparkle_get_automatic_check_for_updates()
+                         ? "Auto: On" : "Auto: Off");
+    bar->GetViewForID(AutoUpdates)->SetEnabled(updates_ready_);
+    bar->GetViewForID(AutoUpdates)->AsButton()->SetTooltipText(
+        "Automatically check for updates on future launches. You choose when to install.");
 #endif
     address_ = CefTextfield::CreateTextfield(this);
     address_->SetID(Address);
@@ -1017,6 +1026,12 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
 
   void Execute(int command, CefRefPtr<CefButton> button = nullptr) {
 #if defined(OS_WIN)
+    if (command == AutoUpdates && button && updates_ready_) {
+      win_sparkle_set_automatic_check_for_updates(!win_sparkle_get_automatic_check_for_updates());
+      button->AsLabelButton()->SetText(
+          win_sparkle_get_automatic_check_for_updates() ? "Auto: On" : "Auto: Off");
+      return;
+    }
     if (command == CheckUpdates) {
       if (updates_ready_) win_sparkle_check_update_with_ui();
       return;

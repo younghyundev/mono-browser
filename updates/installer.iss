@@ -10,6 +10,8 @@ OutputDir=..
 OutputBaseFilename=Mono-Windows-x64-Setup
 Compression=lzma2/fast
 DisableProgramGroupPage=yes
+CloseApplications=yes
+RestartApplications=no
 UninstallDisplayIcon={app}\MonoBrowser.exe
 
 [Files]

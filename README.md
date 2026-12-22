@@ -66,7 +66,7 @@ In eight single-player restarts, temporarily skipping Adaptive Pace waits increa
 Install version 0.4.0 or later manually once. Earlier releases cannot check for updates.
 
 - **macOS** — Move Mono Browser to Applications. In the **Mono Browser** menu, enable **Automatically Check for Updates** or choose **Check for Updates…**. Automatic checks are off initially.
-- **Windows** — Use **Mono-Windows-x64-Setup.exe** for a per-user installation. Choose **Updates** to check now and opt into scheduled checks when prompted. Updating from a portable ZIP installs a separate copy. Launch the installed copy from Start.
+- **Windows** — Use **Mono-Windows-x64-Setup.exe** for a per-user installation. Choose **Updates** to check now and toggle **Auto: Off / On** for scheduled checks on future launches. Updating from a portable ZIP installs a separate copy. Launch the installed copy from Start.
 
 Sparkle and WinSparkle check GitHub Releases and verify the downloaded package using the embedded Ed25519 public key. You decide when to install. Save your game before restarting. The update signature is separate from Apple notarization and Windows publisher signing.
 
