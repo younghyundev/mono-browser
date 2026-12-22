@@ -103,6 +103,8 @@ On macOS, pause the game before choosing **Game → Request Memory Cleanup (Paus
 
 In a separate [Adaptive Pace memory test](bench/adaptive-memory.md), median renderer RSS grew by 209 MiB across eight restarts. During a pause, renderer RSS fell by 766 MiB over a 30-second observation window before manual cleanup. The request interrupted callbacks for 113.5 ms. Pace now releases oversized callback lists after demand drops. The measured savings came from a synthetic burst of 250,000 callbacks.
 
+**V8 compiler comparison.** In four single-player restarts per setting, disabling Maglev increased the median longest callback gap from 187.15 to 194.70 ms. Play stayed near 286 callbacks/s. Mono keeps the default compiler settings. [Game and local test results (Korean)](bench/v8-tiers.md)
+
 The Mac-only **Game → V8 64 MiB (Experimental)** can be tried once. The [V8 experiment](bench/kart-v8.md) observed fewer collections during a run and higher renderer memory use. Quit with ⌘Q and reopen to apply changes. The setting remains enabled until explicitly turned off.
 
 ### Site performance profiles
