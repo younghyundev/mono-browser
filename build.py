@@ -128,3 +128,9 @@ if mac:
         sign_app(app, IDENTITY.read_text(encoding="ascii"))
     else:
         sign_adhoc(app)
+else:
+    from windows_icon import set_launcher_icon
+
+    # With USE_SANDBOX, the .rc file belongs to MonoBrowser.dll.
+    launcher = ROOT / build / "tests/cefsimple/Release/MonoBrowser.exe"
+    set_launcher_icon(launcher, ROOT / "assets/Speed.ico")
