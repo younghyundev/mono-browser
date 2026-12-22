@@ -8,6 +8,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..
 OutputBaseFilename=Mono-Windows-x64-Setup
+SetupIconFile=..\assets\Speed.ico
 Compression=lzma2/fast
 DisableProgramGroupPage=yes
 CloseApplications=yes

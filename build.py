@@ -86,6 +86,8 @@ if mac:
     main.write_text(code[:start] + "// Create the application on the UI thread.\n"
                     + Path("src/menu.inc").read_text() + code[end:])
 else:
+    for icon in ("cefsimple.ico", "small.ico"):
+        shutil.copyfile("assets/Speed.ico", sample / "win" / icon)
     main = sample / "cefsimple_win.cc"
     if "bool ConfigureMonoProfile(CefSettings&);" not in main.read_text():
         replace(main, "namespace {", "bool ConfigureMonoProfile(CefSettings&);\n\nnamespace {")
