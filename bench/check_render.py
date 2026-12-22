@@ -130,7 +130,7 @@ def check_auto(call):
 
 @contextmanager
 def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
-                  low_dpr=False, auto_dpr=False, switches=(), probe_url=None, pipeline=False):
+                  low_dpr=False, auto_dpr=False, switches=(), probe_url=None, pipeline=False, on_event=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -184,6 +184,8 @@ def orbit_session(name, exe, *, one_x=False, sync_one_x=False, compact=False,
                     response = json.loads(ws.recv())
                     if response.get("method") == "Inspector.targetCrashed":
                         raise RuntimeError("Renderer crashed")
+                    if on_event is not None and "method" in response:
+                        on_event(response)
                     if response.get("id")==1:
                         if "error" in response:
                             raise RuntimeError(response["error"])
