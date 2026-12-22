@@ -39,7 +39,8 @@ class SigningTests(unittest.TestCase):
         for cmd in commands[:-1]:
             self.assertEqual(cmd[cmd.index("--sign") + 1], "-")
         self.assertEqual(commands[-1][1:], ["--verify", "--deep", "--strict", str(self.app)])
-        self.assertTrue(run.call_args.kwargs["check"])
+        for invocation in run.call_args_list:
+            self.assertTrue(invocation.kwargs["check"])
 
     @patch("sign_macos.subprocess.run")
     def test_signed_inside_out_and_verified(self, run):
