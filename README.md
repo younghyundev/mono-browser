@@ -37,6 +37,18 @@ On an Apple M4 Pro running the Orbit WebGL 2 scene, Chrome and Mono’s default 
 
 Rates and input times are medians of four runs per mode. Gap counts and maxima cover all four runs. These are page callbacks and synthetic inputs. Displayed FPS, physical input latency and live gameplay may differ. [Method and commands](#reproduce-the-input-comparison-on-macos) · [Results by run](bench/chrome-input.csv)
 
+## Restart experiment · font reuse
+
+**Research only.** Released builds do not reuse font objects. In one 3D web game, reusing two previously loaded fonts shortened the frame interval that included font setup by **61%**. The longest pause during restart stayed around 171 ms.
+
+| Median of 3 restarts | New font objects | Reused font objects |
+| --- | ---: | ---: |
+| Two font calls combined, including data comparison | 80.6 ms | 3.1 ms |
+| Frame interval containing both calls | 127.5 ms | 49.8 ms |
+| Longest frame interval in the first 4 seconds | 171.4 ms | 171.6 ms |
+
+[Experiment details (Korean)](https://github.com/younghyundev/mono-browser/blob/61d256ce4b4ac047cf0b8ac28dc86cbd4dd0683e/bench/font-reuse.md) · Three restarts per setting in Mono on an Apple M4 Pro, Uncapped at 1×. This test measured restart delays only.
+
 ## Get started
 
 Enter a game URL in the address bar and press Enter. URLs without a scheme use HTTPS. On macOS, the address bar is the only control in the window. Use the menu bar at the top of the screen for the other controls. Windows uses a toolbar.
