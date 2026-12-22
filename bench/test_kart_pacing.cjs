@@ -387,15 +387,15 @@ tick(1300);
 request(sample);
 setPace(240, true, context.location.origin, true);
 listeners.get('keydown')({isTrusted: true});
-tick(1300.5);
+tick(1300.3);
 assert.equal(calls.at(-1), 1300);
-tick(1300.75);
-assert.equal(calls.at(-1), 1300.75);
+tick(1300.4);
+assert.equal(calls.at(-1), 1300.4);
 setPace(240, true);
 request(sample);
 listeners.get('mouseup')({isTrusted: true});
-tick(1301.5);
-assert.equal(calls.at(-1), 1300.75);
+tick(1301.8);
+assert.equal(calls.at(-1), 1300.4);
 tick(1302.25);
 assert.equal(calls.at(-1), 1302.25);
 pagehide();
@@ -497,17 +497,17 @@ tick(high + 5.7);
 assert.equal(calls.at(-1), high + 5.7);
 pagehide();
 
-// Fixed 240 LL still waits for the full deadline.
+// Fixed 240 LL accepts a nearby tick, but preserves the 75% floor.
 setPace(240, true, context.location.origin, true);
 request(sample);
 tick(high + 100);
 request(sample);
 tick(high + 103.2);
 request(sample);
-tick(high + 107);
+tick(high + 106.7);
 assert.equal(calls.at(-1), high + 103.2);
-tick(high + 107.3);
-assert.equal(calls.at(-1), high + 107.3);
+tick(high + 107);
+assert.equal(calls.at(-1), high + 107);
 pagehide();
 
 // A one-off spike must not leave a peak-sized scratch array behind.

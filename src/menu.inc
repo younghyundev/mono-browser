@@ -35,7 +35,18 @@ int MonoDisplayHz(void* handle) {
   mono::Perform((int)item.tag);
 }
 
+static SPUStandardUpdaterController* monoUpdater;
+
+- (void)toggleUpdateChecks:(NSMenuItem*)item {
+  SPUUpdater* updater = monoUpdater.updater;
+  updater.automaticallyChecksForUpdates = !updater.automaticallyChecksForUpdates;
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
+  if (item.action == @selector(toggleUpdateChecks:)) {
+    item.state = monoUpdater.updater.automaticallyChecksForUpdates ? NSControlStateValueOn : NSControlStateValueOff;
+    return monoUpdater != nil;
+  }
   if (item.action == @selector(toggleGameFocus:)) {
     item.state = game_focus::requested ? NSControlStateValueOn : NSControlStateValueOff;
     return YES;
@@ -68,6 +79,15 @@ int MonoDisplayHz(void* handle) {
     item.tag = command;
   };
   NSMenu* appMenu = menu(bar, @"Mono Browser");
+  if (!std::getenv("MONO_TEST_PROFILE")) {
+    monoUpdater = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:YES
+        updaterDelegate:nil userDriverDelegate:nil];
+  }
+  [appMenu addItemWithTitle:text(@"업데이트 확인…", @"Check for Updates…")
+                     action:@selector(checkForUpdates:) keyEquivalent:@""].target = monoUpdater;
+  [appMenu addItemWithTitle:text(@"자동으로 업데이트 확인", @"Automatically Check for Updates")
+                     action:@selector(toggleUpdateChecks:) keyEquivalent:@""].target = self;
+  [appMenu addItem:[NSMenuItem separatorItem]];
   [appMenu addItemWithTitle:text(@"Mono Browser 가리기", @"Hide Mono Browser") action:@selector(hide:) keyEquivalent:@"h"];
   [appMenu addItem:[NSMenuItem separatorItem]];
   [appMenu addItemWithTitle:text(@"Mono Browser 종료", @"Quit Mono Browser") action:@selector(terminate:) keyEquivalent:@"q"];

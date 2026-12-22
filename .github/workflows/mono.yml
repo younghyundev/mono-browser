@@ -36,7 +36,7 @@ jobs:
 
   build:
     needs: test
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'pull_request' || github.ref_type == 'tag'
     strategy:
       fail-fast: false
       matrix:
@@ -47,6 +47,8 @@ jobs:
             target: Windows-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      MONO_VERSION: '0.4.0'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,6 +57,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install 'cmake>=3.31,<4' ninja
+      - name: Set release version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: echo "MONO_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - run: python build.py
         env:
           PYTHONUTF8: '1'
@@ -79,15 +85,23 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           $dir = 'build-win/tests/cefsimple/Release'
-          foreach ($file in 'MonoBrowser.exe','libcef.dll','icudtl.dat','locales/en-US.pak') {
+          foreach ($file in 'MonoBrowser.exe','WinSparkle.dll','libcef.dll','icudtl.dat','locales/en-US.pak') {
             if (!(Test-Path "$dir/$file")) { throw "Missing $file" }
           }
           Copy-Item sdk/LICENSE.txt,sdk/CREDITS.html -Destination $dir
           7z a -tzip Mono-Windows-x64.zip "./$dir/*" '-xr!*.pdb' '-xr!*.lib' '-xr!*.exp'
+      - name: Create per-user Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" updates\installer.iss
+          if (!(Test-Path Mono-Windows-x64-Setup.exe)) { throw "Missing Windows installer" }
       - uses: actions/upload-artifact@v4
         with:
           name: Mono-${{ matrix.target }}
-          path: Mono-${{ matrix.target }}.zip
+          path: |
+            Mono-${{ matrix.target }}.zip
+            Mono-${{ matrix.target }}-Setup.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -100,16 +114,24 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: updates
       - uses: actions/download-artifact@v4
         with:
           pattern: Mono-*
           merge-multiple: true
+      - name: Sign automatic updates
+        env:
+          MONO_UPDATE_KEY: ${{ secrets.MONO_UPDATE_KEY }}
+        run: python3 updates/appcast.py
       - name: Publish both platforms
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum Mono-macOS-arm64.zip Mono-Windows-x64.zip > SHA256SUMS.txt
+          sha256sum Mono-macOS-arm64.zip Mono-Windows-x64.zip Mono-Windows-x64-Setup.exe > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Mono Browser $GITHUB_REF_NAME" --generate-notes \
             --notes "Experimental builds. macOS is ad hoc signed and unnotarized. Windows is unsigned. Extract the full archive before running." \
-            Mono-macOS-arm64.zip Mono-Windows-x64.zip SHA256SUMS.txt
+            Mono-macOS-arm64.zip Mono-Windows-x64.zip Mono-Windows-x64-Setup.exe macos.xml windows.xml SHA256SUMS.txt

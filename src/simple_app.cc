@@ -3,6 +3,10 @@
 #include "tests/cefsimple/simple_app.h"
 #include "tests/cefsimple/simple_handler.h"
 #include "tests/cefsimple/mono_commands.h"
+#if defined(OS_WIN)
+#include "tests/cefsimple/update_config.h"
+#include <winsparkle.h>
+#endif
 #include "include/cef_parser.h"
 #include "include/base/cef_callback.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -707,6 +711,15 @@ class GameView : public CefBrowserViewDelegate {
   IMPLEMENT_REFCOUNTING(GameView);
 };
 
+#if defined(OS_WIN)
+void __cdecl RequestUpdateShutdown() {
+  CefPostTask(TID_UI, base::BindOnce([] {
+    if (SimpleHandler* handler = SimpleHandler::GetInstance())
+      handler->CloseAllBrowsers(false);
+  }));
+}
+#endif
+
 class Shell : public CefWindowDelegate, public CefButtonDelegate,
               public CefTextfieldDelegate {
  public:
@@ -742,6 +755,16 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     add(Library, "Library");
     add(Back, "Back");
     add(Reload, "Reload");
+    add(CheckUpdates, "Updates");
+    if (!std::getenv("MONO_TEST_PROFILE") &&
+        win_sparkle_set_eddsa_public_key(MONO_UPDATE_KEY)) {
+      win_sparkle_set_app_details(L"Mono Browser", L"Mono Browser", MONO_VERSION);
+      win_sparkle_set_appcast_url(MONO_FEED);
+      win_sparkle_set_shutdown_request_callback(RequestUpdateShutdown);
+      win_sparkle_init();
+      updates_ready_ = true;
+    }
+    bar->GetViewForID(CheckUpdates)->SetEnabled(updates_ready_);
 #endif
     address_ = CefTextfield::CreateTextfield(this);
     address_->SetID(Address);
@@ -993,6 +1016,12 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
   }
 
   void Execute(int command, CefRefPtr<CefButton> button = nullptr) {
+#if defined(OS_WIN)
+    if (command == CheckUpdates) {
+      if (updates_ready_) win_sparkle_check_update_with_ui();
+      return;
+    }
+#endif
     if (!view_ || !view_->GetBrowser() || !view_->GetWindow()) return;
     auto browser = view_->GetBrowser();
     auto frame = browser->GetMainFrame();
@@ -1206,6 +1235,9 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
            view_->GetBrowser()->GetHost()->TryCloseBrowser();
   }
   void OnWindowDestroyed(CefRefPtr<CefWindow>) override {
+#if defined(OS_WIN)
+    if (updates_ready_) win_sparkle_cleanup();
+#endif
     if (current_shell == this) current_shell = nullptr;
     density_->Stop();
     client_ = nullptr;
@@ -1220,6 +1252,9 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
   }
  private:
   CefRefPtr<DensityController> density_ = new DensityController();
+#if defined(OS_WIN)
+  bool updates_ready_ = false;
+#endif
   CefRect restore_bounds_;
   CefRefPtr<CefBrowserView> view_;
   CefRefPtr<GameClient> client_;

@@ -14,6 +14,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
     function remember(_, id) {
       batch[count++] = id;
     }
+    const fastSpacing = .4;
     let period = 0, inputSpacing = 1.5;
     let last = -Infinity, enabled = false, queued = false, deadline = 0, serial = 0xffffffff;
 
@@ -124,10 +125,11 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
 
     function step(t) {
       const now = performance.now();
-      // At high adaptive rates, use a nearby native tick instead of skipping
+      // At high adaptive rates or fixed 240 LL, use a nearby native tick instead of skipping
       // it. Keep the original deadline as the phase anchor and the 75% floor.
       if (pending.size && enabled && !delayed && now < deadline &&
-          !(auto && level >= 2 && deadline - now <= .5 && now - last >= .75 * period)) {
+          !(((auto && level >= 2) || inputSpacing === fastSpacing) &&
+            deadline - now <= .5 && now - last >= .75 * period)) {
         skipped = true;
         raf.call(window, step);
         return;
@@ -183,7 +185,8 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
 
     window[key] = (hz, desired, fast = false, adapt = false, match = false) => {
       const nextAuto = hz === 240 && adapt;
-      const spacing = match ? .75 : hz === 240 && (fast || nextAuto) ? .75 : hz === 288 ? 1 : 1.5;
+      const spacing = match || nextAuto ? .75 :
+        hz === 240 && fast ? fastSpacing : hz === 288 ? 1 : 1.5;
       const wasEnabled = enabled;
       const sameMode = matchDisplay === match && auto === nextAuto && (auto || period === 1000 / hz);
       enabled = desired ?? (!enabled || !sameMode || inputSpacing !== spacing);

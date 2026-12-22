@@ -8,6 +8,8 @@ import subprocess
 import tarfile
 import urllib.request
 
+from updates import dependencies
+
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
 SDK = ROOT / "sdk"
@@ -76,6 +78,9 @@ if mac:
     focus = '#include "tests/cefsimple/game_focus_mac.h"'
     if focus not in code:
         code = code.replace(header, header + "\n" + focus, 1)
+    sparkle = '#import <Sparkle/Sparkle.h>'
+    if sparkle not in code:
+        code = code.replace(focus, focus + "\n" + sparkle, 1)
     start = code.index("// Create the application on the UI thread.")
     end = code.index("  // Set the delegate", start)
     main.write_text(code[:start] + "// Create the application on the UI thread.\n"
@@ -104,12 +109,14 @@ for source in Path("src").iterdir():
         shutil.copyfile(source, sample / source.name)
 
 build = "build-mac" if mac else "build-win"
+update_config = dependencies.prepare(sample, mac)
 args = ["-G", "Ninja", "-DPROJECT_ARCH=arm64"] if mac else ["-A", "x64"]
 subprocess.run(["cmake", "-S", "sdk", "-B", build, *args,
                 "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON"], check=True)
 subprocess.run(["cmake", "--build", build, "--config", "Release",
                 "--target", "MonoBrowser", "-j", "6"], check=True)
 
+dependencies.stage(sample, ROOT / build / "tests/cefsimple/Release", mac, *update_config)
 if mac:
     from sign_macos import IDENTITY, sign_adhoc, sign_app
 
