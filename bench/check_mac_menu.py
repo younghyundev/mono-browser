@@ -180,7 +180,9 @@ def check_english(exe):
         for label in ("Sync", "Sync 1x", "Uncapped", "Uncapped 1x", "Uncapped 1x + Full Pipeline (Experimental)"):
             assert applescript(call.pid, f'return exists menu item "{label}" of {render}') == "true", label
         pace = f'menu 1 of menu item "Pace (Uncapped)" of {game}'
-        assert applescript(call.pid, f'return exists menu item "Pace 240 Low Latency (Experimental)" of {pace}') == "true"
+        for label in ("Adaptive Pace (Experimental)", "Pace 240 Low Latency (Experimental)",
+                      "Pace 120 (⇧F7)", "Pace 240 (⇧F8)", "Pace 288 (Experimental · ⇧F9)"):
+            assert applescript(call.pid, f'return exists menu item "{label}" of {pace}') == "true", label
         applescript(call.pid, f'click menu item "Compact Window (864 × 486)" of {view}')
         deadline = time.monotonic() + 5
         while applescript(call.pid, f'return exists menu item "Restore Window Size" of {view}') != "true":
