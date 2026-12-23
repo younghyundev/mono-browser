@@ -82,7 +82,8 @@ constexpr char kSampleFrames[] = R"RAF((quality => new Promise(resolve => {
         if (quality) {
           const mean = (t - start) / count;
           if ((slow >= 3 && slow * 10 >= count) ||
-              (count >= 2 && (t - start - longest) / (count - 1) > budget * 1.25))
+              (count === 2 && slow === 2) ||
+              (count >= 3 && (t - start - longest) / (count - 1) > budget * 1.25))
             return resolve(1);
           return resolve(slow <= 1 && mean <= budget * 1.04 ? 2 : 3);
         }

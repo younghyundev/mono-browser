@@ -35,6 +35,7 @@ async function sample(interval, canvas = true, hidden = false, rate = null) {
   assert.equal(await quality(() => 5.8), 1);
   assert.equal(await quality(() => 260), 1);
   assert.equal(await quality(() => 600), 1);
+  assert.equal(await quality(i => i === 0 ? 600 : 5.3), 3);
   assert.equal(await quality(i => i === 0 ? 600 : 4.17), 3);
   let target = 240;
   assert.equal(await quality(i => {
