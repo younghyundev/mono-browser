@@ -10,7 +10,8 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
     const cancel = window.cancelAnimationFrame;
     // Reuse a few ordered slots instead of inserting and deleting the same
     // small set of callbacks in a Map every frame. Bursts still use a Map.
-    const ids = new Uint32Array(8), callbacks = new Array(ids.length);
+    const ids = new Uint32Array(8), callbacks = [];
+    for (let i = 0; i < ids.length; ++i) callbacks.push(undefined);
     let used = 0;
     const overflow = new Map();
     function add(fn, id) {
@@ -28,6 +29,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
         callbacks[--used] = undefined;
         return fn;
       }
+      if (!overflow.size) return;
       const fn = overflow.get(id);
       if (fn) overflow.delete(id);
       return fn;

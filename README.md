@@ -158,7 +158,9 @@ In a separate [Adaptive Pace memory test](bench/adaptive-memory.md), median rend
 
 **V8 compiler comparison.** In four single-player restarts per setting, disabling Maglev increased the median longest callback gap from 187.15 to 194.70 ms. Play stayed near 286 callbacks/s. Mono keeps the default compiler settings. [Game and local test results (Korean)](bench/v8-tiers.md)
 
-The Mac-only **Game → V8 64 MiB (Experimental)** can be tried once. The [V8 experiment](bench/kart-v8.md) observed fewer collections during a run and higher renderer memory use. Quit with ⌘Q and reopen to apply changes. The setting remains enabled until explicitly turned off.
+On macOS, **Game → V8 64 MiB (Experimental)** raises the semi-space size limit for young objects. Across four Balanced runs per setting, minor collections fell from 174 to 86 in total, but major collections rose from one to four. The median 1% low fell from 179.8 to 164.2 callbacks/s. Start with the default. Quit with ⌘Q and reopen to apply changes. Results differed from the [earlier 1x test](bench/kart-v8.md).
+
+Pace reuses eight callback slots and clears references on delivery or cancellation. In an isolated Mono test with four callbacks scheduling their successors for 2,000 ticks, median JS heap growth fell **48.7%, from 433,700 to 222,500 bytes**. The game trials did not establish lower overall memory use or higher FPS. [Game measurements and queue tests](bench/v8-balanced.md)
 
 ### Site performance profiles
 

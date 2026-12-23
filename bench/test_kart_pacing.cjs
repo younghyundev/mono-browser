@@ -549,7 +549,7 @@ window.requestAnimationFrame(() => order.push(12));
 tick(clock + 10);
 assert.deepEqual(order, [0, 1, 2, 4, 6, 7, 8, 10, 11, 12]);
 tick(clock + 10);
-assert.deepEqual(order.slice(-2), [13, 14]);
+assert.deepEqual(order.slice(10), [13, 14]);
 pagehide();
 
 // Display mode follows monitor changes without losing queued callbacks.
