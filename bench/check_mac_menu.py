@@ -182,6 +182,8 @@ def check_english(exe):
         presets = f'menu 1 of menu item "Performance Presets" of {game}'
         for label in ("Best Quality", "Balanced", "Best Performance", "Custom"):
             assert applescript(call.pid, f'return exists menu item "{label}" of {presets}') == "true", label
+        # Built-in Orbit is a data URL, so presets cannot install pacing.
+        assert applescript(call.pid, f'return enabled of menu item "Balanced" of {presets}') == "false"
         custom = f'menu 1 of menu item "Custom" of {presets}'
         for label in ("Default Scale", "1x", "1.25x", "1.5x"):
             assert applescript(call.pid, f'return exists menu item "{label}" of {custom}') == "true", label

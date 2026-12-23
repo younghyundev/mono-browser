@@ -944,7 +944,8 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     MenuState state;
     auto browser = view_ ? view_->GetBrowser() : nullptr;
     auto window = view_ ? view_->GetWindow() : nullptr;
-    if (!client_ || !browser || !window || !browser->GetMainFrame()) {
+    auto frame = browser ? browser->GetMainFrame() : nullptr;
+    if (!client_ || !frame || !frame->IsValid() || !window) {
       state.enabled = false;
       return state;
     }
@@ -960,7 +961,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         break;
 #if defined(OS_MAC)
       case CollectMemory: {
-        const auto url = browser->GetMainFrame()->GetURL().ToString();
+        const auto url = frame->GetURL().ToString();
         state.enabled = !browser->IsLoading() &&
                         (url.starts_with("https://") || url.starts_with("http://"));
         break;
@@ -977,7 +978,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
 #endif
       case SaveProfile:
       case DeleteProfile: {
-        const auto origin = SiteOrigin(browser->GetMainFrame()->GetURL().ToString());
+        const auto origin = SiteOrigin(frame->GetURL().ToString());
         const auto saved = client_->profiles.Find(origin);
         state.enabled = !origin.empty() && !browser->IsLoading() && (command == SaveProfile || saved);
         if (command == SaveProfile) {
@@ -989,7 +990,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       }
       case Back: state.enabled = browser->CanGoBack(); break;
       case Save: {
-        auto url = WebURL(browser->GetMainFrame()->GetURL().ToString());
+        auto url = WebURL(frame->GetURL().ToString());
         state.enabled = !url.empty();
         state.title = state.enabled && Favorites().count(url)
                           ? MenuText("즐겨찾기에서 삭제", "Remove from Favorites") : MenuText("즐겨찾기에 추가", "Add to Favorites");
@@ -1007,7 +1008,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       case PresetPerformance: {
         auto keys = client_->keys();
         state.enabled = keys && !browser->IsLoading() &&
-                        !SiteOrigin(browser->GetMainFrame()->GetURL().ToString()).empty();
+                        !SiteOrigin(frame->GetURL().ToString()).empty();
         state.checked = state.enabled && density_->mode() == ScaleFor(command) &&
                         keys->pace == 240 && keys->variant == PresetPace(command);
         break;
@@ -1046,7 +1047,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
       case Pace288:
       case Pace240: {
         auto keys = client_->keys();
-        state.enabled = keys && !SiteOrigin(browser->GetMainFrame()->GetURL().ToString()).empty();
+        state.enabled = keys && !SiteOrigin(frame->GetURL().ToString()).empty();
         state.checked = state.enabled && keys->pace == PaceKeys::Rate(command) &&
                         keys->variant == PaceKeys::Variant(command);
         break;
@@ -1145,7 +1146,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         const auto state = State(command);
         if (!state.enabled || state.checked) break;
         const auto mode = ScaleFor(command);
-        density_->Set(browser, mode);
+        if (density_->mode() != mode) density_->Set(browser, mode);
         if (density_->mode() == mode)
           client_->keys()->Apply(frame, 240, PresetPace(command));
         view_->RequestFocus();

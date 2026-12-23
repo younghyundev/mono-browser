@@ -49,6 +49,10 @@ def check(exe):
         presets = f'menu 1 of menu item "성능 프리셋" of {GAME}'
         custom = f'menu 1 of menu item "사용자 설정" of {presets}'
 
+        def marked(label, menu):
+            value = applescript(call.pid, f'return value of attribute "AXMenuItemMarkChar" of menu item "{label}" of {menu}')
+            return value == "✓"
+
         def expect(scale, pace):
             def matches():
                 values = js("[devicePixelRatio, requestAnimationFrame.name === 'request', document.readyState]")
@@ -63,6 +67,8 @@ def check(exe):
         with orbit_session("Mono", exe, one_x=True, probe_url=first, switches=KOREAN) as call:
             expect(1, False)
             viewport = js("[innerWidth, innerHeight]")
+            click("자동 배율")
+            wait(lambda: applescript(call.pid, f'return exists menu item "자동 배율 (1x)" of {GAME}') == "true")
             for label, scale, mode, variant in (("최상 화질", 1.5, "6", "display"),
                                                 ("최상 성능", 1, "4", "ll"),
                                                 ("균형", 1.25, "5", "ll")):
@@ -71,6 +77,7 @@ def check(exe):
                 click(label, presets)
                 expect(scale, True)
                 wait(lambda: js("[innerWidth, innerHeight]") == viewport)
+                wait(lambda: marked(label, presets))
                 click(SAVE)
                 wait(lambda: path.exists() and path.read_text().split() ==
                      [first.rstrip("/"), mode, "240", variant])
@@ -82,14 +89,22 @@ def check(exe):
         with orbit_session("Mono", exe, sync_one_x=True, probe_url=first, switches=KOREAN) as call:
             expect(1.25, False)
             assert applescript(call.pid, f'return enabled of menu item "최상 화질" of {presets}') == "false"
+            click("1.5배", custom)
+            expect(1.5, False)
             click(SAVE)
-            wait(lambda: path.read_text().split() == [first.rstrip("/"), "5", "240", "ll"])
+            wait(lambda: path.read_text().split() == [first.rstrip("/"), "6", "240", "ll"])
 
         with orbit_session("Mono", exe, one_x=True, probe_url=first, switches=KOREAN) as call:
-            expect(1.25, True)
+            expect(1.5, True)
+            assert not marked("최상 화질", presets)
+            click("최상 화질", presets)
+            wait(lambda: marked("최상 화질", presets))
             for label, scale in (("1.5배", 1.5), ("1배", 1), ("1.25배", 1.25), ("기본 배율", 1)):
                 click(label, custom)
                 expect(scale, True)
+                wait(lambda: marked(label, custom))
+                if scale != 1.5:
+                    assert not marked("최상 화질", presets)
             click(DELETE)
             expect(1, False)
             print("Verified presets, repeated selection, scale overrides and profile restore")
