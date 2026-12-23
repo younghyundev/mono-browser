@@ -93,8 +93,13 @@ def check(exe, skip_focus=False):
             assert applescript(pid, f'return exists menu item "{label}" of menu 1 of menu bar item 2 of bar') == "true"
         focus = 'menu item "게임 집중 모드" of menu 1 of menu bar item "게임" of bar'
         assert applescript(pid, f"return exists {focus}") == "true"
-        pace = 'menu 1 of menu item "Pace (Uncapped)" of menu 1 of menu bar item "게임" of bar'
-        for label in ("Pace 120 (⇧F7)", "Pace 240 (⇧F8)", "Pace 288 (실험 · ⇧F9)"):
+        render = 'menu 1 of menu item "렌더링 모드 (재시작 후 적용)" of menu 1 of menu bar item "게임" of bar'
+        for label in ("수직 동기화", "수직 동기화 1배", "프레임 제한 해제", "프레임 제한 해제 1배",
+                      "프레임 제한 해제 1배 + 전체 합성 (실험)"):
+            assert applescript(pid, f'return exists menu item "{label}" of {render}') == "true", label
+        pace = 'menu 1 of menu item "프레임 속도 조절" of menu 1 of menu bar item "게임" of bar'
+        for label in ("자동 조절 (실험)", "초당 240회 저지연 (실험)",
+                      "초당 120회 (⇧F7)", "초당 240회 (⇧F8)", "초당 288회 (실험 · ⇧F9)"):
             assert applescript(pid, f'return exists menu item "{label}" of {pace}') == "true"
         if not skip_focus:
             click("이동", "주소창 선택")
@@ -171,6 +176,11 @@ def check_english(exe):
         game = 'menu 1 of menu bar item "Game" of bar'
         for label in ("Game Focus Mode", "Auto Scale", "Rendering Mode (Restart Required)", "Save Performance Settings for This Site"):
             assert applescript(call.pid, f'return exists menu item "{label}" of {game}') == "true"
+        render = f'menu 1 of menu item "Rendering Mode (Restart Required)" of {game}'
+        for label in ("Sync", "Sync 1x", "Uncapped", "Uncapped 1x", "Uncapped 1x + Full Pipeline (Experimental)"):
+            assert applescript(call.pid, f'return exists menu item "{label}" of {render}') == "true", label
+        pace = f'menu 1 of menu item "Pace (Uncapped)" of {game}'
+        assert applescript(call.pid, f'return exists menu item "Pace 240 Low Latency (Experimental)" of {pace}') == "true"
         applescript(call.pid, f'click menu item "Compact Window (864 × 486)" of {view}')
         deadline = time.monotonic() + 5
         while applescript(call.pid, f'return exists menu item "Restore Window Size" of {view}') != "true":

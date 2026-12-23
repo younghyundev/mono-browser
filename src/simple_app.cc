@@ -169,10 +169,10 @@ RenderMode NextMode(RenderMode current) {
 
 const char* ModeLabel(RenderMode mode) {
   if (mode == RenderMode::Pipeline1x)
-    return MenuText("Uncapped 1x + 전체 합성 (실험)", "Uncapped 1x + Full Pipeline (Experimental)");
-  if (mode == RenderMode::Uncapped1x) return "Uncapped 1x";
-  if (mode == RenderMode::Sync1x) return "Sync 1x";
-  return mode == RenderMode::Uncapped ? "Uncapped" : "Sync";
+    return MenuText("프레임 제한 해제 1배 + 전체 합성 (실험)", "Uncapped 1x + Full Pipeline (Experimental)");
+  if (mode == RenderMode::Uncapped1x) return MenuText("프레임 제한 해제 1배", "Uncapped 1x");
+  if (mode == RenderMode::Sync1x) return MenuText("수직 동기화 1배", "Sync 1x");
+  return mode == RenderMode::Uncapped ? MenuText("프레임 제한 해제", "Uncapped") : MenuText("수직 동기화", "Sync");
 }
 
 std::set<std::string> Favorites() {

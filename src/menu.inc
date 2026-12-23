@@ -131,31 +131,31 @@ static SPUStandardUpdaterController* monoUpdater;
                            @"Send ⌃↑, ⌃← and ⌃→ as plain arrows while Mono is active. Requires Accessibility access.");
   [game addItem:[NSMenuItem separatorItem]];
   NSMenu* render = menu(game, text(@"렌더링 모드 (재시작 후 적용)", @"Rendering Mode (Restart Required)"));
-  add(render, @"Sync", mono::ChooseSync, @"");
-  add(render, @"Uncapped", mono::ChooseUncapped, @"");
-  add(render, @"Uncapped 1x", mono::ChooseUncapped1x, @"");
-  add(render, text(@"Uncapped 1x + 전체 합성 (실험)", @"Uncapped 1x + Full Pipeline (Experimental)"),
+  add(render, text(@"수직 동기화", @"Sync"), mono::ChooseSync, @"");
+  add(render, text(@"프레임 제한 해제", @"Uncapped"), mono::ChooseUncapped, @"");
+  add(render, text(@"프레임 제한 해제 1배", @"Uncapped 1x"), mono::ChooseUncapped1x, @"");
+  add(render, text(@"프레임 제한 해제 1배 + 전체 합성 (실험)", @"Uncapped 1x + Full Pipeline (Experimental)"),
       mono::ChoosePipeline, @"");
   render.itemArray.lastObject.toolTip = text(
       @"CPU 사용량과 전력 소모가 크게 늘 수 있습니다. 재시작 후 모든 사이트에 적용됩니다.",
       @"May significantly increase CPU and power use. Applies to all sites after restart.");
-  add(render, @"Sync 1x", mono::ChooseSync1x, @"");
+  add(render, text(@"수직 동기화 1배", @"Sync 1x"), mono::ChooseSync1x, @"");
   add(game, text(@"V8 64 MiB (실험)", @"V8 64 MiB (Experimental)"), mono::LargeHeap, @"");
   add(game, text(@"중간 배율 (DPR 0.85)", @"Medium Scale (DPR 0.85)"), mono::MediumDensity, @"");
   add(game, text(@"저배율 (DPR 0.675)", @"Low Scale (DPR 0.675)"), mono::Density, @"");
   add(game, text(@"자동 배율", @"Auto Scale"), mono::AutoDensity, @"");
   [game addItem:[NSMenuItem separatorItem]];
-  NSMenu* pace = menu(game, @"Pace (Uncapped)");
-  game.itemArray.lastObject.toolTip = text(@"모든 Uncapped 모드에서 웹페이지의 갱신 빈도를 조절합니다.", @"Adjust page update frequency in any Uncapped mode.");
+  NSMenu* pace = menu(game, text(@"프레임 속도 조절", @"Pace (Uncapped)"));
+  game.itemArray.lastObject.toolTip = text(@"프레임 제한을 해제한 상태에서 웹페이지의 초당 갱신 횟수를 조절합니다.", @"Adjust page update frequency in any Uncapped mode.");
   add(pace, text(@"화면 주사율에 맞춤 (실험)", @"Match Display Rate (Experimental)"), mono::PaceDisplay, @"");
-  add(pace, text(@"자동 Pace (실험)", @"Adaptive Pace (Experimental)"), mono::PaceAdaptive, @"");
-  add(pace, @"Pace 120 (⇧F7)", mono::Pace120, @"");
-  add(pace, @"Pace 240 (⇧F8)", mono::Pace240, @"");
-  add(pace, text(@"Pace 240 저지연 (실험)", @"Pace 240 Low Latency (Experimental)"), mono::PaceLowLatency, @"");
-  add(pace, text(@"Pace 288 (실험 · ⇧F9)", @"Pace 288 (Experimental · ⇧F9)"), mono::Pace288, @"");
+  add(pace, text(@"자동 조절 (실험)", @"Adaptive Pace (Experimental)"), mono::PaceAdaptive, @"");
+  add(pace, text(@"초당 120회 (⇧F7)", @"Pace 120 (⇧F7)"), mono::Pace120, @"");
+  add(pace, text(@"초당 240회 (⇧F8)", @"Pace 240 (⇧F8)"), mono::Pace240, @"");
+  add(pace, text(@"초당 240회 저지연 (실험)", @"Pace 240 Low Latency (Experimental)"), mono::PaceLowLatency, @"");
+  add(pace, text(@"초당 288회 (실험 · ⇧F9)", @"Pace 288 (Experimental · ⇧F9)"), mono::Pace288, @"");
   [game addItem:[NSMenuItem separatorItem]];
   add(game, text(@"이 사이트에 성능 설정 저장", @"Save Performance Settings for This Site"), mono::SaveProfile, @"");
-  game.itemArray.lastObject.toolTip = text(@"현재 배율과 Pace를 저장하고 다음 방문부터 자동으로 적용합니다.", @"Save the current scale and Pace for future visits.");
+  game.itemArray.lastObject.toolTip = text(@"현재 배율과 프레임 속도 설정을 저장하고 다음 방문부터 자동으로 적용합니다.", @"Save the current scale and Pace for future visits.");
   add(game, text(@"이 사이트의 성능 설정 삭제", @"Delete Performance Settings for This Site"), mono::DeleteProfile, @"");
   [game addItem:[NSMenuItem separatorItem]];
   add(game, text(@"메모리 회수 요청 (일시정지 권장)", @"Request Memory Cleanup (Pause First)"), mono::CollectMemory, @"");

@@ -61,8 +61,8 @@ def check(exe):
             expect(1, False)
             navigate(first + "private?token=secret#section")
             click("중간 배율 (DPR 0.85)")
-            pace_menu = f'menu 1 of menu item "Pace (Uncapped)" of {GAME}'
-            click("Pace 240 저지연 (실험)", pace_menu)
+            pace_menu = f'menu 1 of menu item "프레임 속도 조절" of {GAME}'
+            click("초당 240회 저지연 (실험)", pace_menu)
             expect(.85, True)
             click(SAVE)
             wait(lambda: path.exists() and path.read_text().split() == [first.rstrip("/"), "2", "240", "ll"])
@@ -70,9 +70,9 @@ def check(exe):
             expect(1, False)
             navigate(first)
             expect(.85, True)
-            click("Pace 240 저지연 (실험)", pace_menu)
+            click("초당 240회 저지연 (실험)", pace_menu)
             expect(.85, False)
-            click("자동 Pace (실험)", pace_menu)
+            click("자동 조절 (실험)", pace_menu)
             expect(.85, True)
             click(SAVE)
             wait(lambda: path.read_text().split() == [first.rstrip("/"), "2", "240", "adaptive"])
@@ -80,7 +80,7 @@ def check(exe):
             expect(1, False)
             navigate(first)
             expect(.85, True)
-            click("자동 Pace (실험)", pace_menu)
+            click("자동 조절 (실험)", pace_menu)
             expect(.85, False)
             display = "화면 주사율에 맞춤 (실험)"
             click(display, pace_menu)
@@ -96,7 +96,7 @@ def check(exe):
             expect(.85, True)
             assert js(rate) == target
             print(f"Verified Display Pace restore at {target} callbacks/s")
-            click("Pace 240 (⇧F8)", pace_menu)
+            click("초당 240회 (⇧F8)", pace_menu)
             expect(.85, True)
             time.sleep(1.2)
             assert js(rate) == 240
@@ -159,7 +159,7 @@ def check(exe):
             expect(1, False)
             wait(lambda: applescript(call.pid, f'return exists menu item "자동 배율 (1x)" of {GAME}') == "true")
             click(DELETE)
-            click("Pace 120 (⇧F7)", f'menu 1 of menu item "Pace (Uncapped)" of {GAME}')
+            click("초당 120회 (⇧F7)", f'menu 1 of menu item "프레임 속도 조절" of {GAME}')
             expect(1, True)
             click(SAVE)
             js("window.testReload = true")
@@ -171,7 +171,7 @@ def check(exe):
             print("Verified automatic scale and Pace reload")
             navigate(first + "orbit")
             # Benchmark page served over HTTP, separate from the built-in data URL.
-            click("Pace 120 (⇧F7)", f'menu 1 of menu item "Pace (Uncapped)" of {GAME}')
+            click("초당 120회 (⇧F7)", f'menu 1 of menu item "프레임 속도 조절" of {GAME}')
             expect(1, True)
             click(SAVE)
             navigate(second)
@@ -193,7 +193,7 @@ def check(exe):
             assert rate < 130, rate
             print(f"WebGL after profile restore, target 120, observed {rate:.1f} callbacks/s")
             render = f'menu 1 of menu item "렌더링 모드 (재시작 후 적용)" of {GAME}'
-            pipeline = "Uncapped 1x + 전체 합성 (실험)"
+            pipeline = "프레임 제한 해제 1배 + 전체 합성 (실험)"
             mode = Path(profile) / "render-mode.txt"
             click(pipeline, render)
             wait(lambda: mode.read_text().strip() == "pipeline-1x")
@@ -201,14 +201,14 @@ def check(exe):
         # Reuse the menu's file without forcing a test mode on launch.
         with orbit_session("Mono", exe, probe_url=first + "orbit", switches=KOREAN) as call:
             expect(1, True)
-            click("Uncapped 1x", render)
+            click("프레임 제한 해제 1배", render)
             wait(lambda: mode.read_text().strip() == "uncapped-1x")
             wait(lambda: applescript(call.pid, f'return exists menu item "{pipeline} (현재)" of {render}') == "true")
 
         with orbit_session("Mono", exe, probe_url=first + "orbit", switches=KOREAN) as call:
             expect(1, True)
             click(pipeline, render)
-            wait(lambda: applescript(call.pid, f'return exists menu item "Uncapped 1x (현재)" of {render}') == "true")
+            wait(lambda: applescript(call.pid, f'return exists menu item "프레임 제한 해제 1배 (현재)" of {render}') == "true")
             wait(lambda: mode.read_text().strip() == "pipeline-1x")
             print("Verified Full Pipeline selection, active mode, saved Pace and rollback")
 
