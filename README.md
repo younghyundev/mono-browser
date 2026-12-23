@@ -28,6 +28,8 @@ We ran the same 10.12-second section of one 3D web game three times per setting 
 
 Draws are Chromium DrawFrame events. The monitor may show fewer frames. Key press time runs from a synthetic event to the next page callback. Rates, key times and CPU are medians across runs. The longest gap and total gap count cover all three runs. CPU includes tracing overhead, with 100% representing one core. [Test setup](bench/game-compare.md) · [All nine runs](bench/game-compare.csv)
 
+**Balanced frame pacing.** At a fixed 1.25x scale with Pace 240 Low Latency, five single-player runs had a median 1% low of **189.97 callbacks/s**, ranging from 150.9 to 192.0. Three scheduling variants across eight additional runs showed no consistent gain, so Mono retains the existing scheduler. In separate traces, garbage collection overlapped 8.43 ms of the longest 12.6 ms gap. [Methods and per-run results](bench/steady-240.md)
+
 ### Input and presentation feedback
 
 In eight single-player runs, Pace 240 LL and Adaptive Pace reached medians of 243 and 288 callbacks/s. Both recorded 120 Chromium presentation feedback groups/s. Median time from a synthetic key press to matched feedback was 15.05 ms (8 of 12 presses) and 17.72 ms (12 of 12). Uneven coverage limits the comparison. Physical display latency was not measured. [Methods and results (Korean)](bench/input-feedback.md)
