@@ -159,6 +159,10 @@ static SPUStandardUpdaterController* monoUpdater;
   add(game, text(@"V8 64 MiB (실험)", @"V8 64 MiB (Experimental)"), mono::LargeHeap, @"");
   add(game, text(@"중간 배율 (DPR 0.85)", @"Medium Scale (DPR 0.85)"), mono::MediumDensity, @"");
   add(game, text(@"저배율 (DPR 0.675)", @"Low Scale (DPR 0.675)"), mono::Density, @"");
+  add(game, text(@"자동 화질 (실험)", @"Auto Quality (Experimental)"), mono::AutoQuality, @"");
+  game.itemArray.lastObject.toolTip = text(
+      @"1.25배에서 시작해 0.85~1.5배 사이로 조절합니다. 프레임 속도 설정은 유지합니다.",
+      @"Starts at 1.25x and adjusts between 0.85x and 1.5x without changing Pace.");
   add(game, text(@"자동 배율", @"Auto Scale"), mono::AutoDensity, @"");
   [game addItem:[NSMenuItem separatorItem]];
   NSMenu* pace = menu(game, text(@"프레임 속도 조절", @"Pace (Uncapped)"));

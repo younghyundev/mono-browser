@@ -239,8 +239,9 @@ std::string Home() {
 class DensityController : public CefDevToolsMessageObserver {
  public:
   // Persisted in site-profiles.txt. Keep these values stable.
-  enum Mode { Native = 0, Fixed = 1, Medium = 2, Automatic = 3, One = 4, Balanced = 5, High = 6 };
+  enum Mode { Native = 0, Fixed = 1, Medium = 2, Automatic = 3, One = 4, Balanced = 5, High = 6, Quality = 7 };
   Mode mode() const { return mode_; }
+  static bool IsAdaptive(Mode mode) { return mode == Automatic || mode == Quality; }
   double ratio() const {
     if (mode_ == Fixed) return 0.675;
     if (mode_ == Medium) return 0.85;
@@ -252,14 +253,14 @@ class DensityController : public CefDevToolsMessageObserver {
 
   void Set(CefRefPtr<CefBrowser> browser, Mode mode, bool sample = true) {
     pending_ = 0;
-    policy_ = {};
+    policy_ = AdaptiveDensity(mode == Quality);
     mode_ = mode;
-    if (mode == Automatic && !registration_) {
+    if (IsAdaptive(mode) && !registration_) {
       registration_ = browser->GetHost()->AddDevToolsMessageObserver(this);
       if (!registration_) mode_ = Native;
     }
     Apply(browser);
-    if (sample && mode_ == Automatic) Sample(browser);
+    if (sample && IsAdaptive(mode_)) Sample(browser);
   }
 
   void Pause() { pending_ = 0; }
@@ -270,7 +271,7 @@ class DensityController : public CefDevToolsMessageObserver {
 
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int id,
                               bool success, const void* data, size_t size) override {
-    if (!pending_ || id != pending_ || mode_ != Automatic) return;
+    if (!pending_ || id != pending_ || !IsAdaptive(mode_)) return;
     pending_ = 0;
     // Page scripts can replace timing APIs. Never let an immediate result
     // trigger an unbounded stream of evaluations.
@@ -288,13 +289,13 @@ class DensityController : public CefDevToolsMessageObserver {
       return;
     }
     if (policy_.Observe(result->GetInt("value"))) Apply(browser);
-    if (mode_ == Automatic) Sample(browser);
+    if (IsAdaptive(mode_)) Sample(browser);
   }
 
  private:
   void Sample(CefRefPtr<CefBrowser> browser) {
     auto params = CefDictionaryValue::Create();
-    params->SetString("expression", kSampleFrames);
+    params->SetString("expression", std::string(kSampleFrames) + (mode_ == Quality ? "(true)" : "(false)"));
     params->SetBool("awaitPromise", true);
     params->SetBool("returnByValue", true);
     params->SetBool("silent", true);
@@ -326,7 +327,7 @@ class DensityController : public CefDevToolsMessageObserver {
             "requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))",
             "", 1);
     }
-    if (mode_ != Automatic) registration_ = nullptr;
+    if (!IsAdaptive(mode_)) registration_ = nullptr;
     auto view = CefBrowserView::GetForBrowser(browser);
     auto window = view ? view->GetWindow() : nullptr;
     if (!window || !window->GetViewForID(Density)) return;
@@ -402,7 +403,7 @@ class SiteProfiles {
       if (!(row >> origin >> mode >> hz) ||
           ((row >> option) && ((option != "ll" && option != "adaptive" && option != "display") || hz != 240 || (row >> extra))) ||
           origin != SiteOrigin(origin) || mode < DensityController::Native ||
-          mode > DensityController::High ||
+          mode > DensityController::Quality ||
           (hz != 0 && hz != 120 && hz != 240 && hz != 288)) continue;
       auto variant = option == "display" ? PaceVariant::Display :
                      option == "adaptive" ? PaceVariant::Adaptive :
@@ -631,7 +632,7 @@ class GameClient : public SimpleHandler {
     if (profile || using_profile_) {
       auto mode = profile ? profile->density : baseline_;
       // Apply the new scale at commit. Start automatic sampling after load.
-      if (density_->mode() != mode || mode == DensityController::Automatic)
+      if (density_->mode() != mode || DensityController::IsAdaptive(mode))
         density_->Set(browser, mode, false);
     }
     using_profile_ = profile != nullptr;
@@ -651,8 +652,8 @@ class GameClient : public SimpleHandler {
     if (profile && !success) {
       density_->Set(browser, baseline_);
     } else {
-      if (density_->mode() == DensityController::Automatic)
-        density_->Set(browser, DensityController::Automatic);
+      if (DensityController::IsAdaptive(density_->mode()))
+        density_->Set(browser, density_->mode());
       if (profile && pace_keys_ && profile->pace) pace_keys_->Apply(frame, profile->pace, profile->variant);
     }
     UpdateButtons(browser, origin_);
@@ -1021,6 +1022,16 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         break;
       case MediumDensity: state.checked = density_->mode() == DensityController::Medium; break;
       case Density: state.checked = density_->mode() == DensityController::Fixed; break;
+      case AutoQuality:
+        state.checked = density_->mode() == DensityController::Quality;
+        state.title = MenuText("자동 화질 (실험)", "Auto Quality (Experimental)");
+        if (state.checked) {
+          const auto ratio = density_->ratio();
+          state.title += ratio == 1.5 ? MenuText(" · 1.5배", " · 1.5x") :
+                         ratio == 1.25 ? MenuText(" · 1.25배", " · 1.25x") :
+                         ratio == 1 ? MenuText(" · 1배", " · 1x") : MenuText(" · 0.85배", " · 0.85x");
+        }
+        break;
       case AutoDensity:
         state.checked = density_->mode() == DensityController::Automatic;
         state.title = MenuText("자동 배율", "Auto Scale");
@@ -1162,6 +1173,7 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         break;
       case MediumDensity: ToggleDensity(DensityController::Medium); break;
       case Density: ToggleDensity(DensityController::Fixed); break;
+      case AutoQuality: ToggleDensity(DensityController::Quality); break;
       case AutoDensity: ToggleDensity(DensityController::Automatic); break;
       case ChooseSync:
       case ChooseUncapped:

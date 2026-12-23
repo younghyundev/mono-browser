@@ -122,6 +122,12 @@ Games that scale with device pixel ratio draw roughly 56% more pixels at 1.25x a
 
 One muted game on an M4 Pro with a 120 Hz display, Uncapped 1x and a 1280 × 717 viewport. We replayed the same inputs in Best Performance, Balanced and Best Quality order, then in reverse. Each row shows the median of two 10.12-second samples. Callback rates can differ from displayed FPS. [All six runs](bench/mac-presets.csv)
 
+### Auto Quality (experimental, macOS)
+
+Choose **Game → Auto Quality (Experimental)** to start at 1.25x. To keep the pacing of the Balanced preset, select **Balanced** first, then turn on Auto Quality. The menu shows the current scale. Selecting a preset or fixed scale stops automatic adjustment. **Save Performance Settings for This Site** restores the mode at 1.25x on the next visit.
+
+On pages with a canvas, Mono checks callback intervals roughly every half second against the current Pace target or 60 callbacks/s if Pace is off. Two consecutive busy samples lower the scale one step. Roughly five steady seconds raise it one step. The steps are **0.85x, 1x, 1.25x and 1.5x**. If an upgrade fails quickly, Mono waits up to 15 steady seconds before retrying. Games may pause briefly when rebuilding a canvas after a scale change.
+
 ### Scale and window size
 
 Choose **Game → Auto Scale** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. Auto restores one step after about five seconds of stable frame intervals. If it has to drop back soon after an upgrade, it waits for about ten stable seconds before retrying that scale, then about fifteen after another failed attempt. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.

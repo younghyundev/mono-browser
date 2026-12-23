@@ -108,6 +108,37 @@ def check(exe):
             click(DELETE)
             expect(1, False)
             print("Verified presets, repeated selection, scale overrides and profile restore")
+            click("균형", presets)
+            click("자동 화질 (실험)")
+            expect(1.25, True)
+            wait(lambda: marked("자동 화질 (실험) · 1.25배", GAME))
+            assert not marked("균형", presets)
+            click(SAVE)
+            wait(lambda: path.read_text().split() == [first.rstrip("/"), "7", "240", "ll"])
+
+        with orbit_session("Mono", exe, one_x=True, probe_url=first, switches=KOREAN) as call:
+            expect(1.25, True)
+            wait(lambda: marked("자동 화질 (실험) · 1.25배", GAME))
+            # A bounded synthetic load on the loopback page should step down
+            # twice. Switch to a fixed preset with a sample still in flight.
+            js("""document.body.appendChild(document.createElement("canvas"));
+                window.stopAt = performance.now() + 5500;
+                requestAnimationFrame(function work() {
+                    if (performance.now() >= window.stopAt) return;
+                    const end = performance.now() + 12;
+                    while (performance.now() < end) {}
+                    requestAnimationFrame(work);
+                })""")
+            expect(1, True)
+            expect(.85, True)
+            wait(lambda: marked("자동 화질 (실험) · 0.85배", GAME))
+            click("균형", presets)
+            expect(1.25, True)
+            time.sleep(1.7)
+            assert js("devicePixelRatio") == 1.25 and marked("균형", presets)
+            click(DELETE)
+            expect(1, False)
+            print("Verified Auto Quality restart, load response and opt-out")
             navigate(first + "private?token=secret#section")
             click("중간 배율 (DPR 0.85)")
             pace_menu = f'menu 1 of menu item "프레임 속도 조절" of {GAME}'
