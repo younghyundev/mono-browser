@@ -160,7 +160,7 @@ In a separate [Adaptive Pace memory test](bench/adaptive-memory.md), median rend
 
 On macOS, **Game → V8 64 MiB (Experimental)** raises the semi-space size limit for young objects. Across four Balanced runs per setting, minor collections fell from 174 to 86 in total, but major collections rose from one to four. The median 1% low fell from 179.8 to 164.2 callbacks/s. Start with the default. Quit with ⌘Q and reopen to apply changes. Results differed from the [earlier 1x test](bench/kart-v8.md).
 
-Pace reuses eight callback slots and clears references on delivery or cancellation. In an isolated Mono test with four callbacks scheduling their successors for 2,000 ticks, median JS heap growth fell **48.7%, from 433,700 to 222,500 bytes**. The game trials did not establish lower overall memory use or higher FPS. [Game measurements and queue tests](bench/v8-balanced.md)
+Pace reuses eight callback slots and clears references on delivery or cancellation. In an isolated Mono test with four callbacks scheduling their successors for 2,000 ticks, median JS heap growth fell **49.0%, from 430,588 to 219,388 bytes**. The game trials did not establish lower overall memory use or higher FPS. [Game measurements and queue tests](bench/v8-balanced.md)
 
 ### Site performance profiles
 

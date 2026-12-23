@@ -21,17 +21,17 @@ With two samples per queue, the median low changed from 186.8 to 179.7 callbacks
 
 ## Isolated queue test
 
-[Mono heap samples](queue-heap.csv) compare the baseline and final slot implementation inside the same Chromium renderer. Both use the same synthetic 5 ms tick. The batch test registers callbacks before each tick. In the repeat test, each callback registers its successor during dispatch. Each case warms up for 5,000 ticks, explicitly collects garbage on the isolated test page, then reads the change in used JS heap over 2,000 ticks. We alternate the two scripts across five pairs and verify delivery counts.
+[Mono heap samples](queue-heap.csv) compare the baseline and final slot implementation inside the same Chromium renderer. Both use the same synthetic 5 ms tick. The batch test registers callbacks before each tick. In the repeat test, each callback registers its successor during dispatch. Each case warms up for 5,000 ticks on a local page with no active scripts besides the probe. We force a garbage collection before each sample and measure the change in used JS heap over at most 2,000 ticks and 8,000 callback deliveries. We alternate the two scripts across five pairs and verify delivery counts. The probe rejects the entire run if the renderer trace lacks a control collection or shows a minor or major collection during a measurement.
 
-| Callbacks per tick | Batch baseline → slots (bytes) | Repeat baseline → slots (bytes) |
-| ---: | ---: | ---: |
-| 1 | 230,516 → 78,516 | 230,436 → 78,436 |
-| 4 | 374,572 → 222,572 | 433,700 → 222,500 |
-| 8 | 1,174,560 → 414,572 | 1,040,332 → 414,500 |
-| 16 | 1,759,328 → 855,708 | 1,374,580 → 1,367,736 |
-| 64 | 6,824,428 → 6,704,024 | 5,330,816 → 5,302,868 |
+| Callbacks per tick | Ticks | Batch baseline → slots (bytes) | Repeat baseline → slots (bytes) |
+| ---: | ---: | ---: | ---: |
+| 1 | 2,000 | 227,404 → 75,404 | 227,324 → 75,312 |
+| 4 | 2,000 | 371,460 → 219,460 | 430,588 → 219,388 |
+| 8 | 1,000 | 587,460 → 207,460 | 517,312 → 207,376 |
+| 16 | 500 | 627,460 → 439,460 | 517,816 → 517,348 |
+| 64 | 125 | 639,524 → 635,908 | 512,772 → 514,596 |
 
-The table shows medians. Used heap growth includes temporary objects and can change if V8 runs a collection during a sample. It does not measure retained memory, total allocated bytes or display FPS. Large self-registering queues spend most of their time on the overflow path.
+Compare medians within each row because tick counts vary. Used heap growth includes temporary objects. It does not measure retained memory, total allocated bytes or display FPS. Large self-registering queues spend most of their time on the overflow path.
 
 Run from the repository root with a built app. Use `--exe` to select another local Mono executable.
 
