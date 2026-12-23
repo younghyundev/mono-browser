@@ -46,6 +46,9 @@ def check(exe):
         def click(title, menu=GAME):
             applescript(call.pid, f'click menu item "{title}" of {menu}')
 
+        presets = f'menu 1 of menu item "성능 프리셋" of {GAME}'
+        custom = f'menu 1 of menu item "사용자 설정" of {presets}'
+
         def expect(scale, pace):
             def matches():
                 values = js("[devicePixelRatio, requestAnimationFrame.name === 'request', document.readyState]")
@@ -59,6 +62,37 @@ def check(exe):
 
         with orbit_session("Mono", exe, one_x=True, probe_url=first, switches=KOREAN) as call:
             expect(1, False)
+            viewport = js("[innerWidth, innerHeight]")
+            for label, scale, mode, variant in (("최상 화질", 1.5, "6", "display"),
+                                                ("최상 성능", 1, "4", "ll"),
+                                                ("균형", 1.25, "5", "ll")):
+                click(label, presets)
+                expect(scale, True)
+                click(label, presets)
+                expect(scale, True)
+                wait(lambda: js("[innerWidth, innerHeight]") == viewport)
+                click(SAVE)
+                wait(lambda: path.exists() and path.read_text().split() ==
+                     [first.rstrip("/"), mode, "240", variant])
+                navigate(second)
+                expect(1, False)
+                navigate(first)
+                expect(scale, True)
+
+        with orbit_session("Mono", exe, sync_one_x=True, probe_url=first, switches=KOREAN) as call:
+            expect(1.25, False)
+            assert applescript(call.pid, f'return enabled of menu item "최상 화질" of {presets}') == "false"
+            click(SAVE)
+            wait(lambda: path.read_text().split() == [first.rstrip("/"), "5", "240", "ll"])
+
+        with orbit_session("Mono", exe, one_x=True, probe_url=first, switches=KOREAN) as call:
+            expect(1.25, True)
+            for label, scale in (("1.5배", 1.5), ("1배", 1), ("1.25배", 1.25), ("기본 배율", 1)):
+                click(label, custom)
+                expect(scale, True)
+            click(DELETE)
+            expect(1, False)
+            print("Verified presets, repeated selection, scale overrides and profile restore")
             navigate(first + "private?token=secret#section")
             click("중간 배율 (DPR 0.85)")
             pace_menu = f'menu 1 of menu item "프레임 속도 조절" of {GAME}'

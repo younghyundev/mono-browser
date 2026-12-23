@@ -140,6 +140,22 @@ static SPUStandardUpdaterController* monoUpdater;
       @"CPU 사용량과 전력 소모가 크게 늘 수 있습니다. 재시작 후 모든 사이트에 적용됩니다.",
       @"May significantly increase CPU and power use. Applies to all sites after restart.");
   add(render, text(@"수직 동기화 1배", @"Sync 1x"), mono::ChooseSync1x, @"");
+  NSMenu* presets = menu(game, text(@"성능 프리셋", @"Performance Presets"));
+  game.itemArray.lastObject.toolTip = text(
+      @"프레임 제한 해제 모드에서 게임 페이지를 열고 선택하세요.",
+      @"Open a game page in an Uncapped mode to apply a preset.");
+  add(presets, text(@"최상 화질", @"Best Quality"), mono::PresetQuality, @"");
+  presets.itemArray.lastObject.toolTip = text(@"1.5배 · 화면 주사율에 맞춤", @"1.5x · Match Display Rate");
+  add(presets, text(@"균형", @"Balanced"), mono::PresetBalanced, @"");
+  presets.itemArray.lastObject.toolTip = text(@"1.25배 · 초당 240회 저지연", @"1.25x · Pace 240 Low Latency");
+  add(presets, text(@"최상 성능", @"Best Performance"), mono::PresetPerformance, @"");
+  presets.itemArray.lastObject.toolTip = text(@"1배 · 초당 240회 저지연", @"1x · Pace 240 Low Latency");
+  [presets addItem:[NSMenuItem separatorItem]];
+  NSMenu* custom = menu(presets, text(@"사용자 설정", @"Custom"));
+  add(custom, text(@"기본 배율", @"Default Scale"), mono::ScaleDefault, @"");
+  add(custom, text(@"1배", @"1x"), mono::Scale100, @"");
+  add(custom, text(@"1.25배", @"1.25x"), mono::Scale125, @"");
+  add(custom, text(@"1.5배", @"1.5x"), mono::Scale150, @"");
   add(game, text(@"V8 64 MiB (실험)", @"V8 64 MiB (Experimental)"), mono::LargeHeap, @"");
   add(game, text(@"중간 배율 (DPR 0.85)", @"Medium Scale (DPR 0.85)"), mono::MediumDensity, @"");
   add(game, text(@"저배율 (DPR 0.675)", @"Low Scale (DPR 0.675)"), mono::Density, @"");

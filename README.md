@@ -98,6 +98,20 @@ On macOS, **Uncapped 1x + Full Pipeline (Experimental)** asks Chromium to run al
 
 For lower CPU use, choose **Uncapped 1x**, restart and select **Pace 240** on the game page. After repeated slow callbacks, this mode uses a timer and short checks between tasks to schedule the next update. In a before-and-after test of Uncapped 1x, median CPU use fell from 68.1% to 60.8%, while gaps over 16.67 ms rose from two to four across three runs. In [paired Orbit tests](bench/pace-cpu.md), average callback rates were similar to Full Pipeline, but Full Pipeline kept the slowest 1% of callbacks more consistent.
 
+### Performance presets (macOS)
+
+Choose **Game → Rendering Mode → Uncapped 1x**, quit with ⌘Q and reopen Mono. If you already use an Uncapped mode, open an HTTP or HTTPS game page and choose **Game → Performance Presets**.
+
+| Preset | Pixel ratio | Pace |
+| --- | ---: | --- |
+| Best Quality | 1.5x | Match Display Rate |
+| Balanced | 1.25x | Pace 240 Low Latency |
+| Best Performance | 1x | Pace 240 Low Latency |
+
+Each preset turns off Auto Scale and applies both settings immediately. Use **Custom** to change scale alone or **Game → Pace (Uncapped)** to change pacing alone. Default Scale follows your rendering mode and display. Choose **Game → Save Performance Settings for This Site** to keep the combination for future visits.
+
+Games that scale with device pixel ratio draw roughly 56% more pixels at 1.25x and 125% more at 1.5x compared with 1x. The effect on clarity and GPU load varies by game.
+
 ### Scale and window size
 
 Choose **Game → Auto Scale** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. Auto restores one step after about five seconds of stable frame intervals. If it has to drop back soon after an upgrade, it waits for about ten stable seconds before retrying that scale, then about fifteen after another failed attempt. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.

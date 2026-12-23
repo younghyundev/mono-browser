@@ -239,11 +239,14 @@ std::string Home() {
 class DensityController : public CefDevToolsMessageObserver {
  public:
   // Persisted in site-profiles.txt. Keep these values stable.
-  enum Mode { Native = 0, Fixed = 1, Medium = 2, Automatic = 3 };
+  enum Mode { Native = 0, Fixed = 1, Medium = 2, Automatic = 3, One = 4, Balanced = 5, High = 6 };
   Mode mode() const { return mode_; }
   double ratio() const {
     if (mode_ == Fixed) return 0.675;
     if (mode_ == Medium) return 0.85;
+    if (mode_ == One) return 1.0;
+    if (mode_ == Balanced) return 1.25;
+    if (mode_ == High) return 1.5;
     return policy_.ratio();
   }
 
@@ -399,7 +402,7 @@ class SiteProfiles {
       if (!(row >> origin >> mode >> hz) ||
           ((row >> option) && ((option != "ll" && option != "adaptive" && option != "display") || hz != 240 || (row >> extra))) ||
           origin != SiteOrigin(origin) || mode < DensityController::Native ||
-          mode > DensityController::Automatic ||
+          mode > DensityController::High ||
           (hz != 0 && hz != 120 && hz != 240 && hz != 288)) continue;
       auto variant = option == "display" ? PaceVariant::Display :
                      option == "adaptive" ? PaceVariant::Adaptive :
@@ -921,6 +924,22 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
     }
   }
 
+  static DensityController::Mode ScaleFor(int command) {
+    switch (command) {
+      case PresetQuality:
+      case Scale150: return DensityController::High;
+      case PresetBalanced:
+      case Scale125: return DensityController::Balanced;
+      case PresetPerformance:
+      case Scale100: return DensityController::One;
+      default: return DensityController::Native;
+    }
+  }
+
+  static PaceVariant PresetPace(int command) {
+    return command == PresetQuality ? PaceVariant::Display : PaceVariant::LowLatency;
+  }
+
   MenuState State(int command) {
     MenuState state;
     auto browser = view_ ? view_->GetBrowser() : nullptr;
@@ -983,6 +1002,22 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         break;
       case Audio: state.checked = browser->GetHost()->IsAudioMuted(); break;
       case Meter: state.checked = client_->hud; break;
+      case PresetQuality:
+      case PresetBalanced:
+      case PresetPerformance: {
+        auto keys = client_->keys();
+        state.enabled = keys && !browser->IsLoading() &&
+                        !SiteOrigin(browser->GetMainFrame()->GetURL().ToString()).empty();
+        state.checked = state.enabled && density_->mode() == ScaleFor(command) &&
+                        keys->pace == 240 && keys->variant == PresetPace(command);
+        break;
+      }
+      case ScaleDefault:
+      case Scale100:
+      case Scale125:
+      case Scale150:
+        state.checked = density_->mode() == ScaleFor(command);
+        break;
       case MediumDensity: state.checked = density_->mode() == DensityController::Medium; break;
       case Density: state.checked = density_->mode() == DensityController::Fixed; break;
       case AutoDensity:
@@ -1104,6 +1139,26 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         break;
       case Focus: OnAccelerator(window, Focus); break;
       case Compact: ToggleCompact(window); break;
+      case PresetQuality:
+      case PresetBalanced:
+      case PresetPerformance: {
+        const auto state = State(command);
+        if (!state.enabled || state.checked) break;
+        const auto mode = ScaleFor(command);
+        density_->Set(browser, mode);
+        if (density_->mode() == mode)
+          client_->keys()->Apply(frame, 240, PresetPace(command));
+        view_->RequestFocus();
+        break;
+      }
+      case ScaleDefault:
+      case Scale100:
+      case Scale125:
+      case Scale150:
+        if (density_->mode() != ScaleFor(command))
+          density_->Set(browser, ScaleFor(command));
+        view_->RequestFocus();
+        break;
       case MediumDensity: ToggleDensity(DensityController::Medium); break;
       case Density: ToggleDensity(DensityController::Fixed); break;
       case AutoDensity: ToggleDensity(DensityController::Automatic); break;

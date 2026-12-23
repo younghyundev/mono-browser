@@ -179,6 +179,12 @@ def check_english(exe):
         render = f'menu 1 of menu item "Rendering Mode (Restart Required)" of {game}'
         for label in ("Sync", "Sync 1x", "Uncapped", "Uncapped 1x", "Uncapped 1x + Full Pipeline (Experimental)"):
             assert applescript(call.pid, f'return exists menu item "{label}" of {render}') == "true", label
+        presets = f'menu 1 of menu item "Performance Presets" of {game}'
+        for label in ("Best Quality", "Balanced", "Best Performance", "Custom"):
+            assert applescript(call.pid, f'return exists menu item "{label}" of {presets}') == "true", label
+        custom = f'menu 1 of menu item "Custom" of {presets}'
+        for label in ("Default Scale", "1x", "1.25x", "1.5x"):
+            assert applescript(call.pid, f'return exists menu item "{label}" of {custom}') == "true", label
         pace = f'menu 1 of menu item "Pace (Uncapped)" of {game}'
         for label in ("Adaptive Pace (Experimental)", "Pace 240 Low Latency (Experimental)",
                       "Pace 120 (⇧F7)", "Pace 240 (⇧F8)", "Pace 288 (Experimental · ⇧F9)"):
