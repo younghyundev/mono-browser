@@ -37,3 +37,9 @@ The [ordered runs](steady-240.csv) used the 240 Low Latency implementation from 
 | Timer | 2 | 240.15 | 177.86 | 1.80 | 186.9% | 12.8 |
 
 The table reports medians of run metrics except the worst gap. The timer produced one low of 193.8 and one of 161.9. Its GPU process used a median 66.5% of one CPU core compared with 33.7% at baseline. The guarded variant had a slightly lower CPU median, but its low rate and input timing did not improve. No variant justified replacing the scheduler. Baseline lows ranged from 150.9 to 192.0. This small, uneven sample cannot establish stable performance above 190 or a difference from earlier measurements.
+
+## Memory cleanup before restarting
+
+In a [separate four-run check](steady-cleanup.csv), we kept the baseline scheduler and waited one second in the pause menu before restarting. In the middle two runs we requested V8 collection at the start of the pause. The request took 169 and 103 ms round trip. The measured segments began after restarting and exclude those calls.
+
+The two control runs had 1% lows of 187.1 and 193.1 callbacks/s. The two cleanup runs reached 170.3 and 176.1 and still had gaps of 9.4 and 10.0 ms respectively. The input sequence was repeated, but game state and exact positions varied. Two runs per condition cannot isolate a causal effect. These results do not support automatically requesting collection before play.
