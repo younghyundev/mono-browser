@@ -112,6 +112,16 @@ Each preset turns off Auto Scale and applies both settings immediately. Use **Cu
 
 Games that scale with device pixel ratio draw roughly 56% more pixels at 1.25x and 125% more at 1.5x compared with 1x. The effect on clarity and GPU load varies by game.
 
+**Single-player results** showed a similar callback rate for Balanced and Best Performance, with about 57% more canvas pixels on Balanced. Best Performance held up better during the slowest 1% of intervals.
+
+| Preset | Game canvas | Callbacks/s | 1% low (callbacks/s) |
+| --- | ---: | ---: | ---: |
+| Best Quality | 1904 × 1071 | 120.5 | 106.8 |
+| Balanced | 1584 × 891 | 239.9 | 152.5 |
+| Best Performance | 1264 × 711 | 240.5 | 179.0 |
+
+One muted game on an M4 Pro with a 120 Hz display, Uncapped 1x and a 1280 × 717 viewport. We replayed the same inputs in Best Performance, Balanced and Best Quality order, then in reverse. Each row shows the median of two 10.12-second samples. Callback rates can differ from displayed FPS. [All six runs](bench/mac-presets.csv)
+
 ### Scale and window size
 
 Choose **Game → Auto Scale** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. Auto restores one step after about five seconds of stable frame intervals. If it has to drop back soon after an upgrade, it waits for about ten stable seconds before retrying that scale, then about fifteen after another failed attempt. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.
