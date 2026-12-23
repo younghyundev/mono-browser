@@ -162,6 +162,8 @@ On macOS, **Game → V8 64 MiB (Experimental)** raises the semi-space size limit
 
 Pace reuses eight callback slots and clears references on delivery or cancellation. In an isolated Mono test with four callbacks scheduling their successors for 2,000 ticks, median JS heap growth fell **49.0%, from 430,588 to 219,388 bytes**. The game trials did not establish lower overall memory use or higher FPS. [Game measurements and queue tests](bench/v8-balanced.md)
 
+We kept the existing timing for 240 Low Latency. In four paired single-player trials, the median 1% low was 190.6 callbacks/s with existing timing and 176.3 with a 0.35 ms early window. Just three runs had gaps over 8.33 ms, too few to identify the cause. [Frame timing results](bench/pace-deadline.md)
+
 ### Site performance profiles
 
 1. Open an HTTP or HTTPS site and choose a scale mode and, optionally, a Pace target.
