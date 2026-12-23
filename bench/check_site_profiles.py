@@ -50,7 +50,10 @@ def check(exe):
         custom = f'menu 1 of menu item "사용자 설정" of {presets}'
 
         def marked(label, menu):
-            value = applescript(call.pid, f'return value of attribute "AXMenuItemMarkChar" of menu item "{label}" of {menu}')
+            value = applescript(call.pid, f"""
+                if not (exists menu item "{label}" of {menu}) then return ""
+                return value of attribute "AXMenuItemMarkChar" of menu item "{label}" of {menu}
+            """)
             return value == "✓"
 
         def expect(scale, pace):

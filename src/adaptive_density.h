@@ -60,8 +60,14 @@ class AdaptiveDensity {
 constexpr char kSampleFrames[] = R"RAF((quality => new Promise(resolve => {
   // Without a pacing target use a 60 Hz budget. Never infer GPU load
   // from a single delayed callback or an interrupted sample.
-  const target = quality ? window[Symbol.for('mono.kart.pacing')]?.rate?.() : 0;
-  const budget = 1000 / (target >= 60 && target <= 288 ? target : 60);
+  function targetRate() {
+    if (!quality) return 0;
+    const pacing = window[Symbol.for('mono.kart.pacing')];
+    const rate = typeof pacing?.rate === 'function' ? pacing.rate() : 0;
+    return Number.isFinite(rate) && rate >= 60 && rate <= 288 ? rate : 0;
+  }
+  const target = targetRate();
+  const budget = 1000 / (target || 60);
   let start, last, longest = 0, slow = 0, count = 0, interrupted = false;
   function tick(t) {
     if (last === undefined) start = t;
@@ -71,12 +77,12 @@ constexpr char kSampleFrames[] = R"RAF((quality => new Promise(resolve => {
       if (document.hidden || delta > 1000) interrupted = true;
       if (delta > (quality ? budget * 1.5 : 20)) ++slow;
       ++count;
-      if (t - start >= 500) {
-        if (interrupted || !document.querySelector('canvas')) return resolve(0);
+      if (t - start >= 500 && (!quality || interrupted || count >= 2)) {
+        if (interrupted || target !== targetRate() || !document.querySelector('canvas')) return resolve(0);
         if (quality) {
           const mean = (t - start) / count;
           if ((slow >= 3 && slow * 10 >= count) ||
-              (count >= 3 && (t - start - longest) / (count - 1) > budget * 1.25))
+              (count >= 2 && (t - start - longest) / (count - 1) > budget * 1.25))
             return resolve(1);
           return resolve(slow <= 1 && mean <= budget * 1.04 ? 2 : 3);
         }

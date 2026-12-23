@@ -128,6 +128,8 @@ Choose **Game → Auto Quality (Experimental)** to start at 1.25x. To keep the p
 
 On pages with a canvas, Mono checks callback intervals roughly every half second against the current Pace target or 60 callbacks/s if Pace is off. Two consecutive busy samples lower the scale one step. Roughly five steady seconds raise it one step. The steps are **0.85x, 1x, 1.25x and 1.5x**. If an upgrade fails quickly, Mono waits up to 15 steady seconds before retrying. Games may pause briefly when rebuilding a canvas after a scale change.
 
+On an M4 Pro with a 120 Hz display we replayed the same muted single-player segment in **Balanced → Auto Quality → Auto Quality → Balanced** order. At 1280 × 717 with Uncapped 1x and Pace 240 Low Latency, both Auto Quality runs moved from 1.25x to 1.5x. Medians across two 10.12-second samples per mode were **239.8 vs 240.1 callbacks/s** and **162.2 vs 165.1 callbacks/s for the 1% low**, respectively. Run-to-run variation was too large to establish a reduction in stutter. [Four runs](bench/auto-quality.csv)
+
 ### Scale and window size
 
 Choose **Game → Auto Scale** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. Auto restores one step after about five seconds of stable frame intervals. If it has to drop back soon after an upgrade, it waits for about ten stable seconds before retrying that scale, then about fifteen after another failed attempt. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.

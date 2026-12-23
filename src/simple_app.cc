@@ -652,9 +652,9 @@ class GameClient : public SimpleHandler {
     if (profile && !success) {
       density_->Set(browser, baseline_);
     } else {
+      if (profile && pace_keys_ && profile->pace) pace_keys_->Apply(frame, profile->pace, profile->variant);
       if (DensityController::IsAdaptive(density_->mode()))
         density_->Set(browser, density_->mode());
-      if (profile && pace_keys_ && profile->pace) pace_keys_->Apply(frame, profile->pace, profile->variant);
     }
     UpdateButtons(browser, origin_);
   }
