@@ -170,6 +170,8 @@ We kept the existing timing for 240 Low Latency. In four paired single-player tr
 
 **30-minute stability test.** Across 74 restarts of a single-player scene, median 1% low was 170.4 callbacks/s in the first ten runs and 182.9 in the last ten. Renderer RSS rose by 912 MiB between those groups. The 30:35 session included 12:44 of measured gameplay. All 74 macOS thermal samples were nominal. [Method and memory results](bench/long-session.md)
 
+**Rust/WASM HUD experiment.** The Rust port matched the existing frame statistics in 10,000 checks. At a 5.5 ms peak, a full synthetic HUD window took 2.73 µs in JavaScript and 2.83 µs with shared WASM memory. The 1% low advantage reversed when we switched the order of game trials, so we kept JavaScript. [Method and results](bench/rust_hud/README.md)
+
 ### Site performance profiles
 
 1. Open an HTTP or HTTPS site and choose a scale mode and, optionally, a Pace target.
