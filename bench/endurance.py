@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from boost import WINDOWS, segment
-from pacing import metrics, scheduler_metrics
+from pacing import DRIVE, interval_stats, metrics, scheduler_metrics
 
 
 def validate_processes(samples):
@@ -97,11 +97,27 @@ def summarize(trace):
                 **memory_values(trace["mem"]), **collection_values(trace))
 
 
-def report(paths, stream):
+def stability_values(trace):
+    """Keep slow callbacks in the active window separate from scene reloads."""
+    thermal = trace["thermal"]
+    if type(thermal) is not int or thermal not in range(4):
+        raise ValueError("Invalid macOS thermal state")
+    cpu = trace["cpu"]
+    # A process can leave or join between snapshots. Do not substitute zero.
+    if cpu is not None and (type(cpu) not in (float, int) or not math.isfinite(cpu) or cpu < 0):
+        raise ValueError("Invalid CPU sample")
+    low = interval_stats(trace["frames"], *DRIVE)[1]
+    return dict(drive_low_hz=low, cpu_percent=cpu, thermal_state=thermal)
+
+
+def report(paths, stream, *, stability=False):
     writer = csv.writer(stream, lineterminator="\n")
     last = 0
     for path in paths:
-        row = summarize(json.loads(path.read_text()))
+        trace = json.loads(path.read_text())
+        row = summarize(trace)
+        if stability:
+            row.update(stability_values(trace))
         if not math.isfinite(row["elapsed_s"]) or row["elapsed_s"] <= last:
             raise ValueError("Expected chronological traces from one session")
         if not last:
@@ -116,4 +132,7 @@ def report(paths, stream):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs="+", type=Path)
-    report(parser.parse_args().runs, sys.stdout)
+    parser.add_argument("--stability", action="store_true",
+                        help="Include 1%% low, process CPU and macOS thermal state")
+    args = parser.parse_args()
+    report(args.runs, sys.stdout, stability=args.stability)
