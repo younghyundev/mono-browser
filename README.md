@@ -227,6 +227,8 @@ The following tests cover a single game on specific hardware. Results may vary a
 
 To summarize existing local traces, run `python bench/gpu_wait.py bench/runs/gpu-20261221/*.json`.
 
+The optional [Rust trace analyzer](bench/trace-analysis/README.md) shows which tasks overlapped the slowest 1% of callbacks in marked Chromium traces. Processing two local logs (258 MB total) took a median of 0.664 s with one worker and 0.348 s with two. These timings measure offline analysis only.
+
 ## Build and developer benchmarks
 
 Use Python 3.12 or newer and CMake 3.31. Apple Silicon Macs need Xcode and Ninja. Windows x64 needs the Visual Studio C++ desktop development tools.

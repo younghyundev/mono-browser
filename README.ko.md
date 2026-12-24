@@ -227,6 +227,8 @@ HUD와 Orbit은 requestAnimationFrame 간격을 측정합니다. 게임 엔진�
 
 로컬 측정 기록은 `python bench/gpu_wait.py bench/runs/gpu-20261221/*.json`으로 다시 집계할 수 있습니다.
 
+[Rust 로그 분석 도구](bench/trace-analysis/README.md)로 Chromium 기록에서 가장 느린 1%의 콜백 구간에 어떤 작업이 겹쳤는지 확인할 수 있습니다. 프레임 표시를 넣은 로컬 로그 두 개(총 258MB)를 분석하는 시간은 작업 스레드 하나로 0.664초, 두 개로 0.348초였습니다. 두 값은 게임 실행과 별개로 측정한 분석 시간의 중앙값입니다.
+
 ## 개발 빌드와 벤치마크
 
 Python 3.12 이상과 CMake 3.31을 사용합니다. Apple Silicon Mac은 Xcode 및 Ninja가 필요하고 Windows x64는 Visual Studio C++ 데스크톱 개발 도구가 필요합니다.
