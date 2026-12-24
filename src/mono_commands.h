@@ -8,7 +8,9 @@ enum Control {
   Focus, Mode, Compact, Density, AutoDensity, Toolbar,
   ChooseSync, ChooseUncapped, ChooseUncapped1x, ChooseSync1x,
   Pace120, Pace240, Pace288, LargeHeap, HeroVelocity, HeroApex, HeroOrbit, MediumDensity,
-  CollectMemory, SaveProfile, DeleteProfile, CyclePace, ChoosePipeline, PaceLowLatency, PaceAdaptive, PaceDisplay, CheckUpdates, AutoUpdates
+  CollectMemory, SaveProfile, DeleteProfile, CyclePace, ChoosePipeline, PaceLowLatency, PaceAdaptive, PaceDisplay, CheckUpdates, AutoUpdates,
+  PresetQuality, PresetBalanced, PresetPerformance,
+  ScaleDefault, Scale100, Scale125, Scale150, AutoQuality, BackgroundCleanup
 };
 
 // Set once when AppKit creates the menu, before any validation callbacks.

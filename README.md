@@ -28,6 +28,8 @@ We ran the same 10.12-second section of one 3D web game three times per setting 
 
 Draws are Chromium DrawFrame events. The monitor may show fewer frames. Key press time runs from a synthetic event to the next page callback. Rates, key times and CPU are medians across runs. The longest gap and total gap count cover all three runs. CPU includes tracing overhead, with 100% representing one core. [Test setup](bench/game-compare.md) · [All nine runs](bench/game-compare.csv)
 
+**Balanced frame pacing.** At a fixed 1.25x scale with Pace 240 Low Latency, five single-player runs had a median 1% low of **189.97 callbacks/s**, ranging from 150.9 to 192.0. Three scheduling variants across eight additional runs showed no consistent gain, so Mono retains the existing scheduler. In separate traces, garbage collection overlapped 8.43 ms of the longest 12.6 ms gap. [Methods and per-run results](bench/steady-240.md)
+
 ### Input and presentation feedback
 
 In eight single-player runs, Pace 240 LL and Adaptive Pace reached medians of 243 and 288 callbacks/s. Both recorded 120 Chromium presentation feedback groups/s. Median time from a synthetic key press to matched feedback was 15.05 ms (8 of 12 presses) and 17.72 ms (12 of 12). Uneven coverage limits the comparison. Physical display latency was not measured. [Methods and results (Korean)](bench/input-feedback.md)
@@ -98,6 +100,38 @@ On macOS, **Uncapped 1x + Full Pipeline (Experimental)** asks Chromium to run al
 
 For lower CPU use, choose **Uncapped 1x**, restart and select **Pace 240** on the game page. After repeated slow callbacks, this mode uses a timer and short checks between tasks to schedule the next update. In a before-and-after test of Uncapped 1x, median CPU use fell from 68.1% to 60.8%, while gaps over 16.67 ms rose from two to four across three runs. In [paired Orbit tests](bench/pace-cpu.md), average callback rates were similar to Full Pipeline, but Full Pipeline kept the slowest 1% of callbacks more consistent.
 
+### Performance presets (macOS)
+
+Choose **Game → Rendering Mode → Uncapped 1x**, quit with ⌘Q and reopen Mono. If you already use an Uncapped mode, open an HTTP or HTTPS game page and choose **Game → Performance Presets**.
+
+| Preset | Pixel ratio | Pace |
+| --- | ---: | --- |
+| Best Quality | 1.5x | Match Display Rate |
+| Balanced | 1.25x | Pace 240 Low Latency |
+| Best Performance | 1x | Pace 240 Low Latency |
+
+Each preset turns off Auto Scale and applies both settings immediately. Use **Custom** to change scale alone or **Game → Pace (Uncapped)** to change pacing alone. Default Scale follows your rendering mode and display. Choose **Game → Save Performance Settings for This Site** to keep the combination for future visits.
+
+Games that scale with device pixel ratio draw roughly 56% more pixels at 1.25x and 125% more at 1.5x compared with 1x. The effect on clarity and GPU load varies by game.
+
+**Single-player results** showed a similar callback rate for Balanced and Best Performance, with about 57% more canvas pixels on Balanced. Best Performance held up better during the slowest 1% of intervals.
+
+| Preset | Game canvas | Callbacks/s | 1% low (callbacks/s) |
+| --- | ---: | ---: | ---: |
+| Best Quality | 1904 × 1071 | 120.5 | 106.8 |
+| Balanced | 1584 × 891 | 239.9 | 152.5 |
+| Best Performance | 1264 × 711 | 240.5 | 179.0 |
+
+One muted game on an M4 Pro with a 120 Hz display, Uncapped 1x and a 1280 × 717 viewport. We replayed the same inputs in Best Performance, Balanced and Best Quality order, then in reverse. Each row shows the median of two 10.12-second samples. Callback rates can differ from displayed FPS. [All six runs](bench/mac-presets.csv)
+
+### Auto Quality (experimental, macOS)
+
+Choose **Game → Auto Quality (Experimental)** to start at 1.25x. To keep the pacing of the Balanced preset, select **Balanced** first, then turn on Auto Quality. The menu shows the current scale. Selecting a preset or fixed scale stops automatic adjustment. **Save Performance Settings for This Site** restores the mode at 1.25x on the next visit.
+
+On pages with a canvas, Mono checks callback intervals roughly every half second against the current Pace target or 60 callbacks/s if Pace is off. Two consecutive busy samples lower the scale one step. Roughly five steady seconds raise it one step. The steps are **0.85x, 1x, 1.25x and 1.5x**. If an upgrade fails quickly, Mono waits up to 15 steady seconds before retrying. Games may pause briefly when rebuilding a canvas after a scale change.
+
+On an M4 Pro with a 120 Hz display we replayed the same muted single-player segment in **Balanced → Auto Quality → Auto Quality → Balanced** order. At 1280 × 717 with Uncapped 1x and Pace 240 Low Latency, both Auto Quality runs moved from 1.25x to 1.5x. Medians across two 10.12-second samples per mode were **239.8 vs 240.1 callbacks/s** and **162.2 vs 165.1 callbacks/s for the 1% low**, respectively. Run-to-run variation was too large to establish a reduction in stutter. [Four runs](bench/auto-quality.csv)
+
 ### Scale and window size
 
 Choose **Game → Auto Scale** on macOS or **Auto** on Windows to keep the window size and start the page at 1x. Repeated slow frames lower the scale to 0.85x and then 0.675x. Auto restores one step after about five seconds of stable frame intervals. If it has to drop back soon after an upgrade, it waits for about ten stable seconds before retrying that scale, then about fifteen after another failed attempt. Text can become blurry as soon as Auto is enabled on Retina and other displays with a native scale above 1.
@@ -120,11 +154,21 @@ The HUD shows the time from the latest key press (**Key→rAF**) or mouse button
 
 On macOS, pause the game before choosing **Game → Request Memory Cleanup (Pause First)**. It requests one garbage collection from the current page and does not pause the game. In a [memory test](bench/kart-resident.md), update callbacks stopped for about 106 ms and memory savings diminished over time.
 
+**Game → Clean Up Memory After 1 Minute in Background** is an optional macOS setting, off by default. Switch to another app or hide Mono for one minute to request one collection on the loaded HTTP or HTTPS page. Returning, navigating or switching this option off cancels a pending request. The setting persists after restart. Mono cannot tell whether a game is paused, so a game left running in the background may briefly stall. Pausing in the foreground or leaving the keyboard idle does not trigger cleanup. Use the manual command above for a paused game.
+
 In a separate [Adaptive Pace memory test](bench/adaptive-memory.md), median renderer RSS grew by 209 MiB across eight restarts. During a pause, renderer RSS fell by 766 MiB over a 30-second observation window before manual cleanup. The request interrupted callbacks for 113.5 ms. Pace now releases oversized callback lists after demand drops. The measured savings came from a synthetic burst of 250,000 callbacks.
 
 **V8 compiler comparison.** In four single-player restarts per setting, disabling Maglev increased the median longest callback gap from 187.15 to 194.70 ms. Play stayed near 286 callbacks/s. Mono keeps the default compiler settings. [Game and local test results (Korean)](bench/v8-tiers.md)
 
-The Mac-only **Game → V8 64 MiB (Experimental)** can be tried once. The [V8 experiment](bench/kart-v8.md) observed fewer collections during a run and higher renderer memory use. Quit with ⌘Q and reopen to apply changes. The setting remains enabled until explicitly turned off.
+On macOS, **Game → V8 64 MiB (Experimental)** raises the semi-space size limit for young objects. Across four Balanced runs per setting, minor collections fell from 174 to 86 in total, but major collections rose from one to four. The median 1% low fell from 179.8 to 164.2 callbacks/s. Start with the default. Quit with ⌘Q and reopen to apply changes. Results differed from the [earlier 1x test](bench/kart-v8.md).
+
+Pace reuses eight callback slots and clears references on delivery or cancellation. In an isolated Mono test with four callbacks scheduling their successors for 2,000 ticks, median JS heap growth fell **49.0%, from 430,588 to 219,388 bytes**. The game trials did not establish lower overall memory use or higher FPS. [Game measurements and queue tests](bench/v8-balanced.md)
+
+We kept the existing timing for 240 Low Latency. In four paired single-player trials, the median 1% low was 190.6 callbacks/s with existing timing and 176.3 with a 0.35 ms early window. Just three runs had gaps over 8.33 ms, too few to identify the cause. [Frame timing results](bench/pace-deadline.md)
+
+**GPU buffering.** In four paired Orbit tests, the median peak scheduling wait was 1.25 ms with existing settings and 1.01 ms with double buffering requested. In six single-player runs, both modes reported 120 feedback groups/s. We kept the current settings because input timing and frame stability showed no consistent benefit. [GPU measurements](bench/gpu-queue.md)
+
+**30-minute stability test.** Across 74 restarts of a single-player scene, median 1% low was 170.4 callbacks/s in the first ten runs and 182.9 in the last ten. Renderer RSS rose by 912 MiB between those groups. The 30:35 session included 12:44 of measured gameplay. All 74 macOS thermal samples were nominal. [Method and memory results](bench/long-session.md)
 
 ### Site performance profiles
 

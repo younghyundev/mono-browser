@@ -96,3 +96,26 @@ class EnduranceTest(unittest.TestCase):
             path.write_text(json.dumps(self.trace))
             with self.assertRaises(ValueError):
                 report([path, path], io.StringIO())
+
+    def test_stability_columns_are_opt_in(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sample.json"
+            path.write_text(json.dumps(dict(self.trace, cpu=None, thermal=0)))
+            default, expanded = io.StringIO(), io.StringIO()
+            report([path], default)
+            report([path], expanded, stability=True)
+            self.assertNotIn("drive_low_hz", default.getvalue())
+            header, row = expanded.getvalue().splitlines()
+            self.assertTrue(header.endswith("drive_low_hz,cpu_percent,thermal_state"))
+            # The 100 ms scene reload must not affect these 4 ms active frames.
+            self.assertTrue(row.endswith(",250.0,,0"))
+
+    def test_stability_samples(self):
+        from endurance import stability_values
+        trace = dict(self.trace, cpu=152.5, thermal=2)
+        self.assertEqual(stability_values(trace),
+                         dict(drive_low_hz=250, cpu_percent=152.5, thermal_state=2))
+        for invalid in (dict(cpu=True), dict(cpu=-1), dict(cpu=float("inf")),
+                        dict(thermal=-1), dict(thermal=4), dict(thermal=False)):
+            with self.assertRaises(ValueError):
+                stability_values(dict(trace, **invalid))

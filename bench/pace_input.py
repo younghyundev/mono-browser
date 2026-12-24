@@ -45,11 +45,12 @@ SCENE = """
 
 
 def measure(url, header, pair, hz, count, mode=None, startup=False, pipeline=None, cpu=False,
-            trace=None, low_latency=False):
+            trace=None, low_latency=False, *, exe=None, switches=()):
     rng = random.Random(42 + pair)
     name = "Chrome" if mode == "Chrome" else "Mono"
     paced = mode in (None, "Pace")
-    with orbit_session(name, APPS[name], one_x=(paced or mode == "Uncapped") and not pipeline,
+    with orbit_session(name, exe or APPS[name], switches=switches,
+                       one_x=(paced or mode == "Uncapped") and not pipeline,
                        probe_url=url, pipeline=bool(pipeline),
                        on_event=trace.receive if trace else None) as call:
         def js(expression):

@@ -75,4 +75,25 @@ int main() {
   hold(1, D::Interrupted);
   hold(9, D::Steady);
   assert(policy.Observe(D::Steady) && policy.level() == 0);
+
+  policy = D(true);
+  assert(policy.ratio() == 1.25);
+  drop();
+  assert(policy.ratio() == 1);
+  drop();
+  assert(policy.ratio() == 0.85);
+  hold(12, D::Busy);
+  hold(9, D::Steady);
+  hold(1, D::Interrupted);
+  hold(9, D::Steady);
+  assert(policy.Observe(D::Steady) && policy.ratio() == 1);
+  recover(10);
+  assert(policy.ratio() == 1.25);
+  recover(10);
+  assert(policy.ratio() == 1.5);
+  drop();
+  assert(policy.ratio() == 1.25);
+  recover(20);
+  hold(20, D::Steady);
+  assert(policy.ratio() == 1.5);
 }

@@ -8,7 +8,32 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
   if (!window[key]) {
     const raf = window.requestAnimationFrame;
     const cancel = window.cancelAnimationFrame;
-    const pending = new Map();
+    // Reuse a few ordered slots instead of inserting and deleting the same
+    // small set of callbacks in a Map every frame. Bursts still use a Map.
+    const ids = new Uint32Array(8), callbacks = [];
+    for (let i = 0; i < ids.length; ++i) callbacks.push(undefined);
+    let used = 0;
+    const overflow = new Map();
+    function add(fn, id) {
+      ids[used] = id;
+      callbacks[used++] = fn;
+    }
+    function take(id) {
+      for (let i = 0; i < used; ++i) {
+        if (ids[i] !== id) continue;
+        const fn = callbacks[i];
+        for (++i; i < used; ++i) {
+          ids[i - 1] = ids[i];
+          callbacks[i - 1] = callbacks[i];
+        }
+        callbacks[--used] = undefined;
+        return fn;
+      }
+      if (!overflow.size) return;
+      const fn = overflow.get(id);
+      if (fn) overflow.delete(id);
+      return fn;
+    }
     let batch = [];
     let count = 0;
     function remember(_, id) {
@@ -33,7 +58,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
 
     function adjust(now) {
       const gap = now - last;
-      if (document.hidden || gap > 250 || !pending.size) {
+      if (document.hidden || gap > 250 || (!used && !overflow.size)) {
         resetWindow(now);
         good = 0;
         return;
@@ -73,7 +98,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
     // message is in flight. A coarse or frozen clock cannot loop forever.
     function refine() {
       timer = null;
-      if (!enabled || document.hidden || !pending.size ||
+      if (!enabled || document.hidden || (!used && !overflow.size) ||
           performance.now() + .1 >= deadline || ++turns >= 256) {
         wake();
         return;
@@ -129,7 +154,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
       const now = performance.now();
       // At high adaptive rates, use a nearby native tick instead of skipping
       // it. Keep the original deadline as the phase anchor and the 75% floor.
-      if (pending.size && enabled && !delayed && now < deadline &&
+      if ((used || overflow.size) && enabled && !delayed && now < deadline &&
           !(auto && level >= 2 && deadline - now <= .5 && now - last >= .75 * period)) {
         skipped = true;
         raf.call(window, step);
@@ -150,19 +175,23 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
       queued = false;
       // Callbacks added during this batch belong to the next frame.
       count = 0;
-      pending.forEach(remember);
+      for (let i = 0; i < used; ++i) batch[count++] = ids[i];
+      if (overflow.size) overflow.forEach(remember);
       for (let i = 0; i < count; ++i) {
         const id = batch[i];
-        const fn = pending.get(id);
+        const fn = take(id);
         if (!fn) continue;
-        pending.delete(id);
         try { fn.call(window, t); } catch (error) { reportError(error); }
       }
       // Keep scratch storage for steady workloads, but release a burst of
       // IDs once the queue drains or shrinks substantially.
-      if (batch.length > 1024 && pending.size * 4 < batch.length) batch = [];
+      if (overflow.size && used + overflow.size <= ids.length) {
+        overflow.forEach(add);
+        overflow.clear();
+      }
+      if (batch.length > 1024 && (used + overflow.size) * 4 < batch.length) batch = [];
       if (enabled && auto) work = performance.now() - now;
-      if (!enabled && !pending.size && window.cancelAnimationFrame === remove)
+      if (!enabled && !used && !overflow.size && window.cancelAnimationFrame === remove)
         window.cancelAnimationFrame = cancel;
     }
 
@@ -176,12 +205,14 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
       // Use the upper half of the unsigned ID space for synthetic handles.
       if (serial < 0x80000000) serial = 0xffffffff;
       const id = serial--;
-      pending.set(id, fn);
+      // Do not overtake older callbacks after a cancellation frees a slot.
+      if (used < ids.length && !overflow.size) add(fn, id);
+      else overflow.set(id, fn);
       return id;
     }
 
     function remove(id) {
-      if (!pending.delete(id >>> 0)) cancel.call(window, id);
+      if (!take(id >>> 0)) cancel.call(window, id);
     }
 
     window[key] = (hz, desired, fast = false, adapt = false, match = false) => {
@@ -220,7 +251,7 @@ constexpr char kToggleKartPacing[] = R"PACE(((target, desired, expectedOrigin = 
         else if (!enabled) window.removeEventListener(type, prioritize, true);
       }
       window.requestAnimationFrame = enabled ? request : raf;
-      window.cancelAnimationFrame = enabled || pending.size ? remove : cancel;
+      window.cancelAnimationFrame = enabled || used || overflow.size ? remove : cancel;
       return enabled;
     };
     window[key].rate = () => enabled ? Math.round(1000 / period) : 0;

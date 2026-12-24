@@ -6,6 +6,56 @@ int MonoDisplayHz(void* handle) {
   return 0;
 }
 
+// AppKit and CEF navigation callbacks run on the same main thread.
+static NSTimer* monoCleanupTimer;
+static bool monoAway;
+
+static void CleanupTestEvent(const char* event) {
+  if (std::getenv("MONO_TEST_PROFILE"))
+    std::fprintf(stderr, "Mono background cleanup: %s\n", event);
+}
+
+void MonoCancelCleanup() {
+  if (monoCleanupTimer) CleanupTestEvent("cancelled");
+  [monoCleanupTimer invalidate];
+  monoCleanupTimer = nil;
+}
+
+static void MonoBeginAbsence() {
+  if (monoAway) return;
+  monoAway = true;
+  if (!mono::Status(mono::BackgroundCleanup).checked ||
+      !mono::Status(mono::CollectMemory).enabled) return;
+  CleanupTestEvent("scheduled");
+  monoCleanupTimer = [NSTimer scheduledTimerWithTimeInterval:60.0 repeats:NO block:^(NSTimer* timer) {
+    if (timer != monoCleanupTimer) return;
+    monoCleanupTimer = nil;
+    if (monoAway && !NSApp.active && mono::Status(mono::BackgroundCleanup).checked &&
+        mono::Status(mono::CollectMemory).enabled) {
+      CleanupTestEvent("requested");
+      mono::Perform(mono::CollectMemory);
+    }
+  }];
+}
+
+- (void)applicationDidResignActive:(NSNotification*)note {
+  MonoBeginAbsence();
+}
+
+- (void)applicationDidHide:(NSNotification*)note {
+  MonoBeginAbsence();
+}
+
+- (void)applicationWillUnhide:(NSNotification*)note {
+  monoAway = false;
+  MonoCancelCleanup();
+}
+
+- (void)applicationWillBecomeActive:(NSNotification*)note {
+  monoAway = false;
+  MonoCancelCleanup();
+}
+
 - (void)applicationWillResignActive:(NSNotification*)note {
   game_focus::Stop();
 }
@@ -131,34 +181,57 @@ static SPUStandardUpdaterController* monoUpdater;
                            @"Send ⌃↑, ⌃← and ⌃→ as plain arrows while Mono is active. Requires Accessibility access.");
   [game addItem:[NSMenuItem separatorItem]];
   NSMenu* render = menu(game, text(@"렌더링 모드 (재시작 후 적용)", @"Rendering Mode (Restart Required)"));
-  add(render, @"Sync", mono::ChooseSync, @"");
-  add(render, @"Uncapped", mono::ChooseUncapped, @"");
-  add(render, @"Uncapped 1x", mono::ChooseUncapped1x, @"");
-  add(render, text(@"Uncapped 1x + 전체 합성 (실험)", @"Uncapped 1x + Full Pipeline (Experimental)"),
+  add(render, text(@"수직 동기화", @"Sync"), mono::ChooseSync, @"");
+  add(render, text(@"프레임 제한 해제", @"Uncapped"), mono::ChooseUncapped, @"");
+  add(render, text(@"프레임 제한 해제 1배", @"Uncapped 1x"), mono::ChooseUncapped1x, @"");
+  add(render, text(@"프레임 제한 해제 1배 + 전체 합성 (실험)", @"Uncapped 1x + Full Pipeline (Experimental)"),
       mono::ChoosePipeline, @"");
   render.itemArray.lastObject.toolTip = text(
       @"CPU 사용량과 전력 소모가 크게 늘 수 있습니다. 재시작 후 모든 사이트에 적용됩니다.",
       @"May significantly increase CPU and power use. Applies to all sites after restart.");
-  add(render, @"Sync 1x", mono::ChooseSync1x, @"");
+  add(render, text(@"수직 동기화 1배", @"Sync 1x"), mono::ChooseSync1x, @"");
+  NSMenu* presets = menu(game, text(@"성능 프리셋", @"Performance Presets"));
+  game.itemArray.lastObject.toolTip = text(
+      @"프레임 제한 해제 모드에서 게임 페이지를 열고 선택하세요.",
+      @"Open a game page in an Uncapped mode to apply a preset.");
+  add(presets, text(@"최상 화질", @"Best Quality"), mono::PresetQuality, @"");
+  presets.itemArray.lastObject.toolTip = text(@"1.5배 · 화면 주사율에 맞춤", @"1.5x · Match Display Rate");
+  add(presets, text(@"균형", @"Balanced"), mono::PresetBalanced, @"");
+  presets.itemArray.lastObject.toolTip = text(@"1.25배 · 초당 240회 저지연", @"1.25x · Pace 240 Low Latency");
+  add(presets, text(@"최상 성능", @"Best Performance"), mono::PresetPerformance, @"");
+  presets.itemArray.lastObject.toolTip = text(@"1배 · 초당 240회 저지연", @"1x · Pace 240 Low Latency");
+  [presets addItem:[NSMenuItem separatorItem]];
+  NSMenu* custom = menu(presets, text(@"사용자 설정", @"Custom"));
+  add(custom, text(@"기본 배율", @"Default Scale"), mono::ScaleDefault, @"");
+  add(custom, text(@"1배", @"1x"), mono::Scale100, @"");
+  add(custom, text(@"1.25배", @"1.25x"), mono::Scale125, @"");
+  add(custom, text(@"1.5배", @"1.5x"), mono::Scale150, @"");
   add(game, text(@"V8 64 MiB (실험)", @"V8 64 MiB (Experimental)"), mono::LargeHeap, @"");
   add(game, text(@"중간 배율 (DPR 0.85)", @"Medium Scale (DPR 0.85)"), mono::MediumDensity, @"");
   add(game, text(@"저배율 (DPR 0.675)", @"Low Scale (DPR 0.675)"), mono::Density, @"");
+  add(game, text(@"자동 화질 (실험)", @"Auto Quality (Experimental)"), mono::AutoQuality, @"");
+  game.itemArray.lastObject.toolTip = text(
+      @"1.25배에서 시작해 0.85~1.5배 사이로 조절합니다. 프레임 속도 설정은 유지합니다.",
+      @"Starts at 1.25x and adjusts between 0.85x and 1.5x without changing Pace.");
   add(game, text(@"자동 배율", @"Auto Scale"), mono::AutoDensity, @"");
   [game addItem:[NSMenuItem separatorItem]];
-  NSMenu* pace = menu(game, @"Pace (Uncapped)");
-  game.itemArray.lastObject.toolTip = text(@"모든 Uncapped 모드에서 웹페이지의 갱신 빈도를 조절합니다.", @"Adjust page update frequency in any Uncapped mode.");
+  NSMenu* pace = menu(game, text(@"프레임 속도 조절", @"Pace (Uncapped)"));
+  game.itemArray.lastObject.toolTip = text(@"프레임 제한을 해제한 상태에서 웹페이지의 초당 갱신 횟수를 조절합니다.", @"Adjust page update frequency in any Uncapped mode.");
   add(pace, text(@"화면 주사율에 맞춤 (실험)", @"Match Display Rate (Experimental)"), mono::PaceDisplay, @"");
-  add(pace, text(@"자동 Pace (실험)", @"Adaptive Pace (Experimental)"), mono::PaceAdaptive, @"");
-  add(pace, @"Pace 120 (⇧F7)", mono::Pace120, @"");
-  add(pace, @"Pace 240 (⇧F8)", mono::Pace240, @"");
-  add(pace, text(@"Pace 240 저지연 (실험)", @"Pace 240 Low Latency (Experimental)"), mono::PaceLowLatency, @"");
-  add(pace, text(@"Pace 288 (실험 · ⇧F9)", @"Pace 288 (Experimental · ⇧F9)"), mono::Pace288, @"");
+  add(pace, text(@"자동 조절 (실험)", @"Adaptive Pace (Experimental)"), mono::PaceAdaptive, @"");
+  add(pace, text(@"초당 120회 (⇧F7)", @"Pace 120 (⇧F7)"), mono::Pace120, @"");
+  add(pace, text(@"초당 240회 (⇧F8)", @"Pace 240 (⇧F8)"), mono::Pace240, @"");
+  add(pace, text(@"초당 240회 저지연 (실험)", @"Pace 240 Low Latency (Experimental)"), mono::PaceLowLatency, @"");
+  add(pace, text(@"초당 288회 (실험 · ⇧F9)", @"Pace 288 (Experimental · ⇧F9)"), mono::Pace288, @"");
   [game addItem:[NSMenuItem separatorItem]];
   add(game, text(@"이 사이트에 성능 설정 저장", @"Save Performance Settings for This Site"), mono::SaveProfile, @"");
-  game.itemArray.lastObject.toolTip = text(@"현재 배율과 Pace를 저장하고 다음 방문부터 자동으로 적용합니다.", @"Save the current scale and Pace for future visits.");
+  game.itemArray.lastObject.toolTip = text(@"현재 배율과 프레임 속도 설정을 저장하고 다음 방문부터 자동으로 적용합니다.", @"Save the current scale and Pace for future visits.");
   add(game, text(@"이 사이트의 성능 설정 삭제", @"Delete Performance Settings for This Site"), mono::DeleteProfile, @"");
   [game addItem:[NSMenuItem separatorItem]];
   add(game, text(@"메모리 회수 요청 (일시정지 권장)", @"Request Memory Cleanup (Pause First)"), mono::CollectMemory, @"");
   game.itemArray.lastObject.toolTip = text(@"화면이 잠시 멈출 수 있습니다. 게임을 일시정지한 뒤 사용하세요.", @"Pause the game first. The page may briefly freeze.");
+  add(game, text(@"앱 전환 1분 후 메모리 회수", @"Clean Up Memory After 1 Minute in Background"), mono::BackgroundCleanup, @"");
+  game.itemArray.lastObject.toolTip = text(@"다른 앱으로 전환하면 1분 뒤 한 번 회수합니다. 그 전에 돌아오거나 페이지가 바뀌면 취소됩니다.",
+                                          @"Request cleanup once after switching apps. Returning or navigating before the minute is up cancels it.");
   add(game, text(@"Orbit 벤치마크", @"Orbit Benchmark"), mono::Benchmark, @"");
   NSApp.mainMenu = bar;
