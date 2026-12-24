@@ -9,17 +9,13 @@ NAMES = {"gpu-process": ("CrGpuMain", "VizCompositorThread"),
          "renderer": ("CrRendererMain", "Compositor")}
 
 
-def snapshot(processes):
-    """Pass a mapping from PID to Chromium --type. Retain only named threads."""
+def thread_times(pids):
+    """Yield PID, thread ID, name and cumulative CPU nanoseconds on macOS."""
     info = ct.CDLL("/usr/lib/libproc.dylib", use_errno=True).proc_pidinfo
     info.argtypes = [ct.c_int, ct.c_int, ct.c_uint64, ct.c_void_p, ct.c_int]
     ids = (ct.c_uint64 * 1024)()
     buf = ct.create_string_buffer(INFO.size)
-    values = {}
-    start = time.monotonic()
-    for pid, kind in processes.items():
-        if kind not in NAMES:
-            continue
+    for pid in pids:
         size = info(pid, 6, 0, ids, ct.sizeof(ids))  # PROC_PIDLISTTHREADS
         if not 0 < size < ct.sizeof(ids) or size % 8:
             raise RuntimeError("Incomplete thread list")
@@ -28,8 +24,15 @@ def snapshot(processes):
                 continue  # Short-lived workers may exit during enumeration.
             user, system, raw = INFO.unpack(buf.raw)
             name = raw.partition(b"\0")[0].decode(errors="replace")
-            if name in NAMES[kind]:
-                values[pid, tid, name] = (user + system) * 1e-9
+            yield pid, tid, name, user + system
+
+
+def snapshot(processes):
+    """Pass a mapping from PID to Chromium --type. Retain only named threads."""
+    start = time.monotonic()
+    pids = [pid for pid, kind in processes.items() if kind in NAMES]
+    values = {(pid, tid, name): ns * 1e-9 for pid, tid, name, ns in thread_times(pids)
+              if name in NAMES[processes[pid]]}
     return start, values
 
 
