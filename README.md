@@ -164,6 +164,8 @@ Pace reuses eight callback slots and clears references on delivery or cancellati
 
 We kept the existing timing for 240 Low Latency. In four paired single-player trials, the median 1% low was 190.6 callbacks/s with existing timing and 176.3 with a 0.35 ms early window. Just three runs had gaps over 8.33 ms, too few to identify the cause. [Frame timing results](bench/pace-deadline.md)
 
+**GPU buffering.** In four paired Orbit tests, the median peak scheduling wait was 1.25 ms with existing settings and 1.01 ms with double buffering requested. In six single-player runs, both modes reported 120 feedback groups/s. We kept the current settings because input timing and frame stability showed no consistent benefit. [GPU measurements](bench/gpu-queue.md)
+
 ### Site performance profiles
 
 1. Open an HTTP or HTTPS site and choose a scale mode and, optionally, a Pace target.
