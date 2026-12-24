@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from boost import WINDOWS, segment
-from pacing import metrics, scheduler_metrics
+from pacing import DRIVE, interval_stats, metrics, scheduler_metrics
 from stalls import coverage
 
 
@@ -56,17 +56,42 @@ def summarize(trace):
                 renderer_mib=after["renderer"] / 1024, js_used_mib=after["heap"] / 2**20)
 
 
+def pacing_report(trace):
+    """Show GC overlap in the slowest 1% of callback intervals, including nested spans once."""
+    cpu = trace["cpu"]
+    if trace["hidden"] is not False or type(cpu) not in (float, int) or not math.isfinite(cpu) or cpu <= 0:
+        raise ValueError("Hidden page or invalid CPU sample")
+    if trace["size"] != [1.25, 1584, 891]:
+        raise ValueError("Expected fixed 1.25x scale and 1584 x 891 canvas")
+    row = summarize(trace)
+    del row["boost_peak_ms"]
+    start, end = DRIVE
+    frames = trace["frames"]
+    _, low, p99, *_ = interval_stats(frames, start, end)
+    gaps = [(a, b) for a, b in zip(frames, frames[1:]) if b > a and a < end and b > start]
+    tail = sorted(gaps, key=lambda gap: gap[0] - gap[1])[:math.ceil(len(gaps) / 100)]
+    spans = collections(trace["gc"], start, end)
+    combined = spans["MinorGC"] + spans["MajorGC"]
+    overlaps = [coverage(combined, a, b) for a, b in tail]
+    row.update(low_hz=low, p99_ms=p99, tail_count=len(tail),
+               tail_with_gc=sum(ms > 0 for ms in overlaps), tail_gc_ms=sum(overlaps),
+               longest_gap_gc_ms=overlaps[0], cpu_percent=cpu)
+    return row
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs="+", type=Path)
-    parser.add_argument("--gaps", action="store_true", help="Show each gap over 8.33 ms")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--pacing", action="store_true", help="fixed-scale GC, slow-tail and CPU report")
+    mode.add_argument("--gaps", action="store_true", help="Show each gap over 8.33 ms")
     args = parser.parse_args()
     writer = csv.writer(sys.stdout, lineterminator="\n")
     if args.gaps:
         writer.writerow(["run", "drive_time_s", "gap_ms", "minor_overlap_ms", "major_overlap_ms"])
     for i, path in enumerate(args.runs):
         trace = json.loads(path.read_text())
-        row = summarize(trace)
+        row = pacing_report(trace) if args.pacing else summarize(trace)
         if args.gaps:
             start, end = -9700, WINDOWS["boost"][1]
             spans = collections(trace["gc"], start, end)

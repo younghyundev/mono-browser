@@ -1,6 +1,6 @@
 import unittest
 
-from v8_gc import collections, slow_gaps, summarize
+from v8_gc import collections, pacing_report, slow_gaps, summarize
 
 
 class GCReport(unittest.TestCase):
@@ -41,3 +41,16 @@ class GCReport(unittest.TestCase):
         for change in (dict(limit=-1), dict(post=dict(self.trace["post"], processes=3))):
             with self.assertRaises(ValueError):
                 summarize(dict(self.trace, **change))
+
+    def test_tail_counts_nested_gc_once(self):
+        data = dict(self.trace, hidden=False, cpu=152, size=[1.25, 1584, 891])
+        row = pacing_report(data)
+        self.assertEqual(row["tail_count"], 26)
+        self.assertEqual(row["tail_with_gc"], 1)
+        self.assertEqual(row["tail_gc_ms"], 15)
+        self.assertEqual(row["longest_gap_gc_ms"], 15)
+        self.assertAlmostEqual(row["low_hz"], 26000 / (20 + 25 * 4))
+        for change in (dict(hidden=True), dict(cpu=float("nan")), dict(cpu=0),
+                       dict(size=[1, 1264, 711])):
+            with self.assertRaises(ValueError):
+                pacing_report(dict(data, **change))
