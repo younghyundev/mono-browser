@@ -1,6 +1,6 @@
 import unittest
 
-from input_feedback import key_spans, measure
+from input_feedback import key_spans, measure, outstanding, queue_metrics
 from test_presentation import DRAW, report
 
 
@@ -49,3 +49,20 @@ class FeedbackTests(unittest.TestCase):
         self.data["marks"]["mono-tick1"] = 100
         with self.assertRaises(ValueError):
             measure(self.data)
+
+    def test_outstanding_counts_overlap_and_clips_edges(self):
+        frames = [(-10, -5, 0), (-4, 0, 6), (3, 6, 14), (10, 11, 12)]
+        self.assertEqual(outstanding(frames, 0, 10), 1.3)
+        for partial in (frames[1:], frames[:-1], []):
+            with self.assertRaises(ValueError):
+                outstanding(partial, 0, 10)
+
+    def test_queue_metrics_keep_missing_links(self):
+        self.data["inputs"][0][-1] = False
+        self.assertEqual(queue_metrics(self.data),
+                         [200, 100, 10, 70, 70, .1, 1, 1, 1, 2.5, "", 2.5, 10.5, 2.5, 10.5])
+
+    def test_coalesced_feedback_uses_latest_submission(self):
+        for t in range(0, 710000, 10000):
+            self.data["events"].extend(report(t - 3000, t, key="other"))
+        self.assertEqual(queue_metrics(self.data)[3:9], [140, 70, .4, 2, 3, 1])
