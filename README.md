@@ -154,6 +154,8 @@ The HUD shows the time from the latest key press (**Key→rAF**) or mouse button
 
 On macOS, pause the game before choosing **Game → Request Memory Cleanup (Pause First)**. It requests one garbage collection from the current page and does not pause the game. In a [memory test](bench/kart-resident.md), update callbacks stopped for about 106 ms and memory savings diminished over time.
 
+**Game → Clean Up Memory After 1 Minute in Background** is an optional macOS setting, off by default. Switch to another app or hide Mono for one minute to request one collection on the loaded HTTP or HTTPS page. Returning, navigating or switching this option off cancels a pending request. The setting persists after restart. Mono cannot tell whether a game is paused, so a game left running in the background may briefly stall. Pausing in the foreground or leaving the keyboard idle does not trigger cleanup. Use the manual command above for a paused game.
+
 In a separate [Adaptive Pace memory test](bench/adaptive-memory.md), median renderer RSS grew by 209 MiB across eight restarts. During a pause, renderer RSS fell by 766 MiB over a 30-second observation window before manual cleanup. The request interrupted callbacks for 113.5 ms. Pace now releases oversized callback lists after demand drops. The measured savings came from a synthetic burst of 250,000 callbacks.
 
 **V8 compiler comparison.** In four single-player restarts per setting, disabling Maglev increased the median longest callback gap from 187.15 to 194.70 ms. Play stayed near 286 callbacks/s. Mono keeps the default compiler settings. [Game and local test results (Korean)](bench/v8-tiers.md)

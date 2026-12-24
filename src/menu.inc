@@ -6,6 +6,56 @@ int MonoDisplayHz(void* handle) {
   return 0;
 }
 
+// AppKit and CEF navigation callbacks run on the same main thread.
+static NSTimer* monoCleanupTimer;
+static bool monoAway;
+
+static void CleanupTestEvent(const char* event) {
+  if (std::getenv("MONO_TEST_PROFILE"))
+    std::fprintf(stderr, "Mono background cleanup: %s\n", event);
+}
+
+void MonoCancelCleanup() {
+  if (monoCleanupTimer) CleanupTestEvent("cancelled");
+  [monoCleanupTimer invalidate];
+  monoCleanupTimer = nil;
+}
+
+static void MonoBeginAbsence() {
+  if (monoAway) return;
+  monoAway = true;
+  if (!mono::Status(mono::BackgroundCleanup).checked ||
+      !mono::Status(mono::CollectMemory).enabled) return;
+  CleanupTestEvent("scheduled");
+  monoCleanupTimer = [NSTimer scheduledTimerWithTimeInterval:60.0 repeats:NO block:^(NSTimer* timer) {
+    if (timer != monoCleanupTimer) return;
+    monoCleanupTimer = nil;
+    if (monoAway && !NSApp.active && mono::Status(mono::BackgroundCleanup).checked &&
+        mono::Status(mono::CollectMemory).enabled) {
+      CleanupTestEvent("requested");
+      mono::Perform(mono::CollectMemory);
+    }
+  }];
+}
+
+- (void)applicationDidResignActive:(NSNotification*)note {
+  MonoBeginAbsence();
+}
+
+- (void)applicationDidHide:(NSNotification*)note {
+  MonoBeginAbsence();
+}
+
+- (void)applicationWillUnhide:(NSNotification*)note {
+  monoAway = false;
+  MonoCancelCleanup();
+}
+
+- (void)applicationWillBecomeActive:(NSNotification*)note {
+  monoAway = false;
+  MonoCancelCleanup();
+}
+
 - (void)applicationWillResignActive:(NSNotification*)note {
   game_focus::Stop();
 }
@@ -180,5 +230,8 @@ static SPUStandardUpdaterController* monoUpdater;
   [game addItem:[NSMenuItem separatorItem]];
   add(game, text(@"메모리 회수 요청 (일시정지 권장)", @"Request Memory Cleanup (Pause First)"), mono::CollectMemory, @"");
   game.itemArray.lastObject.toolTip = text(@"화면이 잠시 멈출 수 있습니다. 게임을 일시정지한 뒤 사용하세요.", @"Pause the game first. The page may briefly freeze.");
+  add(game, text(@"앱 전환 1분 후 메모리 회수", @"Clean Up Memory After 1 Minute in Background"), mono::BackgroundCleanup, @"");
+  game.itemArray.lastObject.toolTip = text(@"다른 앱으로 전환하면 1분 뒤 한 번 회수합니다. 그 전에 돌아오거나 페이지가 바뀌면 취소됩니다.",
+                                          @"Request cleanup once after switching apps. Returning or navigating before the minute is up cancels it.");
   add(game, text(@"Orbit 벤치마크", @"Orbit Benchmark"), mono::Benchmark, @"");
   NSApp.mainMenu = bar;

@@ -12,6 +12,7 @@
 #include "include/wrapper/cef_closure_task.h"
 #if defined(OS_MAC)
 int MonoDisplayHz(void* handle);
+void MonoCancelCleanup();
 #endif
 #include "include/cef_command_line.h"
 #include "tests/cefsimple/orbit.h"
@@ -115,6 +116,17 @@ constexpr char kLargeHeapFlag[] = "--max-semi-space-size=64";
 std::filesystem::path HeapPath() {
   auto folder = DataDirectory();
   return folder.empty() ? folder : folder / "v8-semi-space.txt";
+}
+
+std::filesystem::path CleanupPath() {
+  auto folder = DataDirectory();
+  return folder.empty() ? folder : folder / "background-cleanup.txt";
+}
+
+bool BackgroundCleanupSelected() {
+  std::ifstream file(CleanupPath());
+  std::string value;
+  return std::getline(file, value) && value == "on";
 }
 
 bool LargeHeapSelected() {
@@ -619,6 +631,9 @@ class GameClient : public SimpleHandler {
   void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                    TransitionType transition) override {
     if (!frame->IsMain()) return;
+#if defined(OS_MAC)
+    MonoCancelCleanup();
+#endif
     history_navigation_ = (transition & TT_FORWARD_BACK_FLAG) != 0;
     density_->Pause();
     hud = false;
@@ -674,6 +689,9 @@ class GameClient : public SimpleHandler {
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                        const CefString& url) override {
     if (!frame->IsMain()) return;
+#if defined(OS_MAC)
+    MonoCancelCleanup();
+#endif
     if (std::getenv("MONO_TEST_PROFILE"))
       std::fprintf(stderr, "Main frame: %.24s\n", url.ToString().c_str());
     auto view = CefBrowserView::GetForBrowser(browser);
@@ -961,6 +979,9 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         state.enabled = !window->IsFullscreen();
         break;
 #if defined(OS_MAC)
+      case BackgroundCleanup:
+        state.checked = BackgroundCleanupSelected();
+        break;
       case CollectMemory: {
         const auto url = frame->GetURL().ToString();
         state.enabled = !browser->IsLoading() &&
@@ -1101,8 +1122,17 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
         else if (frame->GetURL().ToString().starts_with(kHomePrefix)) frame->LoadURL(Home());
         break;
       }
+      case BackgroundCleanup: {
+        MonoCancelCleanup();
+        const bool enable = !BackgroundCleanupSelected();
+        std::ofstream file(CleanupPath());
+        file << (enable ? "on" : "off") << '\n';
+        file.close();
+        if (!file) std::fputs("Mono: failed to save background cleanup setting\n", stderr);
+        break;
+      }
       case CollectMemory:
-        // Explicit menu action only. A collection can stall the page for ~100 ms.
+        MonoCancelCleanup();
         if (!browser->GetHost()->ExecuteDevToolsMethod(0, "HeapProfiler.collectGarbage", nullptr))
           std::fputs("Mono: failed to request garbage collection\n", stderr);
         break;
@@ -1320,6 +1350,9 @@ class Shell : public CefWindowDelegate, public CefButtonDelegate,
   void OnWindowDestroyed(CefRefPtr<CefWindow>) override {
 #if defined(OS_WIN)
     if (updates_ready_) win_sparkle_cleanup();
+#endif
+#if defined(OS_MAC)
+    MonoCancelCleanup();
 #endif
     if (current_shell == this) current_shell = nullptr;
     density_->Stop();

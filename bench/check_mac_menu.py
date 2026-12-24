@@ -174,7 +174,8 @@ def check_english(exe):
             assert applescript(call.pid, f'return exists menu item "{label}" of menu 1 of menu bar item 2 of bar') == "true"
         view = 'menu 1 of menu bar item "View" of bar'
         game = 'menu 1 of menu bar item "Game" of bar'
-        for label in ("Game Focus Mode", "Auto Scale", "Auto Quality (Experimental)", "Rendering Mode (Restart Required)", "Save Performance Settings for This Site"):
+        for label in ("Game Focus Mode", "Clean Up Memory After 1 Minute in Background",
+                      "Auto Scale", "Auto Quality (Experimental)", "Rendering Mode (Restart Required)", "Save Performance Settings for This Site"):
             assert applescript(call.pid, f'return exists menu item "{label}" of {game}') == "true"
         render = f'menu 1 of menu item "Rendering Mode (Restart Required)" of {game}'
         for label in ("Sync", "Sync 1x", "Uncapped", "Uncapped 1x", "Uncapped 1x + Full Pipeline (Experimental)"):
