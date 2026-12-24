@@ -30,6 +30,8 @@ Draws are Chromium DrawFrame events. The monitor may show fewer frames. Key pres
 
 **Balanced frame pacing.** At a fixed 1.25x scale with Pace 240 Low Latency, five single-player runs had a median 1% low of **189.97 callbacks/s**, ranging from 150.9 to 192.0. Three scheduling variants across eight additional runs showed no consistent gain, so Mono retains the existing scheduler. In separate traces, garbage collection overlapped 8.43 ms of the longest 12.6 ms gap. [Methods and per-run results](bench/steady-240.md)
 
+In [eight more single-player runs](bench/input-wake.md), accepting nearby callbacks for 100 ms after input reduced the median 1% low from 176.5 to 169.7 callbacks/s. Median key-to-callback time rose from 1.75 to 2.00 ms. We kept the existing scheduler.
+
 ### Input and presentation feedback
 
 In eight single-player runs, Pace 240 LL and Adaptive Pace reached medians of 243 and 288 callbacks/s. Both recorded 120 Chromium presentation feedback groups/s. Median time from a synthetic key press to matched feedback was 15.05 ms (8 of 12 presses) and 17.72 ms (12 of 12). Uneven coverage limits the comparison. Physical display latency was not measured. [Methods and results (Korean)](bench/input-feedback.md)
