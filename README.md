@@ -166,6 +166,8 @@ We kept the existing timing for 240 Low Latency. In four paired single-player tr
 
 **GPU buffering.** In four paired Orbit tests, the median peak scheduling wait was 1.25 ms with existing settings and 1.01 ms with double buffering requested. In six single-player runs, both modes reported 120 feedback groups/s. We kept the current settings because input timing and frame stability showed no consistent benefit. [GPU measurements](bench/gpu-queue.md)
 
+**30-minute stability test.** Across 74 restarts of a single-player scene, median 1% low was 170.4 callbacks/s in the first ten runs and 182.9 in the last ten. Renderer RSS rose by 912 MiB between those groups. The 30:35 session included 12:44 of measured gameplay. All 74 macOS thermal samples were nominal. [Method and memory results](bench/long-session.md)
+
 ### Site performance profiles
 
 1. Open an HTTP or HTTPS site and choose a scale mode and, optionally, a Pace target.
