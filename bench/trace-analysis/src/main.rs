@@ -1,3 +1,4 @@
+mod timeline;
 use serde::{
     de::{Error, SeqAccess, Visitor},
     Deserialize, Deserializer,
@@ -12,6 +13,7 @@ struct Trace {
 
 #[derive(Deserialize)]
 struct Event {
+    args: Option<Box<serde_json::value::RawValue>>,
     name: Option<String>,
     ph: Option<String>,
     ts: Option<f64>,
@@ -23,6 +25,7 @@ struct Event {
 type Thread = (i64, i64);
 #[derive(Default)]
 struct Samples {
+    timeline: timeline::Timeline,
     renderer: Option<Thread>,
     frames: Vec<f64>,
     spans: Vec<(usize, Option<Thread>, f64, f64)>,
@@ -30,6 +33,7 @@ struct Samples {
 
 impl Samples {
     fn add(&mut self, e: Event) -> Result<(), &'static str> {
+        self.timeline.add(&e);
         let thread = e.pid.zip(e.tid);
         let kind = match (e.name.as_deref(), e.ph.as_deref()) {
             (Some("mono.frame"), Some("I" | "i")) => {
@@ -80,6 +84,8 @@ impl Samples {
                 }
             }
         }
+        self.timeline.sort();
+        let renderer = self.renderer.ok_or("missing marker thread")?;
         let mut out = String::new();
         for &(a, gap) in slow {
             let [gc, js, command, surface, union] = groups.each_ref().map(|spans| {
@@ -92,11 +98,11 @@ impl Samples {
                     / 1000.
             });
             out.push_str(&format!(
-                "{run},{},{low:.3},{:.3},{:.3},{gc:.3},{js:.3},{command:.3},{surface:.3},{:.3}\n",
+                "{run},{},{low:.3},{:.3},{:.3},{gc:.3},{js:.3},{command:.3},{surface:.3},{:.3},{}\n",
                 gaps.len(),
                 (a - frames[0]) / 1000.,
                 gap / 1000.,
-                (gap / 1000. - union).max(0.)
+                (gap / 1000. - union).max(0.), self.timeline.columns(renderer,a,a+gap)
             ));
         }
         Ok(out)
@@ -174,7 +180,7 @@ fn main() -> Result<(), String> {
             Ok(())
         })?;
     }
-    println!("run,intervals,low_hz,start_ms,gap_ms,gc_ms,js_ms,command_wait_ms,surface_wait_ms,uncovered_ms");
+    println!("run,intervals,low_hz,start_ms,gap_ms,gc_ms,js_ms,command_wait_ms,surface_wait_ms,uncovered_ms,pre_request_ms,request_to_fire_ms,fire_to_marker_ms,request_to_due_ms,deadline_lag_ms,no_updates_before_request");
     for report in reports {
         print!("{report}");
     }
@@ -203,7 +209,7 @@ mod tests {
         ]).unwrap();
         assert_eq!(
             trace.samples.report(0, 1).unwrap(),
-            "1,1,100.000,0.000,10.000,4.000,4.000,0.000,1.000,3.000\n"
+            "1,1,100.000,0.000,10.000,4.000,4.000,0.000,1.000,3.000,,,,,,\n"
         );
     }
 
