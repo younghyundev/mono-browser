@@ -57,7 +57,7 @@ def difference(before, after, pid):
 
 
 def summarize(data):
-    metrics(data, cpu_only=True)
+    key_ms = metrics(data, cpu_only=True)[5]
     if data["size"] != [1.25, 1584, 891] or type(data["traced"]) is not bool:
         raise ValueError("Invalid scale or tracing mode")
     hz, low, _, peak, over8, _ = interval_stats(data["frames"], *DRIVE)
@@ -69,7 +69,7 @@ def summarize(data):
                   page_script=data["script"], page_tasks=data["task"],
                   renderer_mib=data["renderer_mib"], heap_mib=data["heap_mib"],
                   nodes=data["nodes"], listeners=data["listeners"],
-                  hz=hz, low_hz=low, peak_ms=peak, over8=over8)
+                  hz=hz, low_hz=low, peak_ms=peak, over8=over8, key_ms=key_ms)
     for key in ("main_thread", "compositor", "io_thread", "other_threads"):
         values[key] = data[key]
     if any(type(v) not in (float, int) or not math.isfinite(v) or v < 0 for v in values.values()):
@@ -103,8 +103,16 @@ def thread_rates(before, after, seconds):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs="+", type=Path)
+    parser.add_argument("--animation-study", action="store_true",
+                        help="label untraced captures named p1.json (paused), r2.json (running), etc.")
     args = parser.parse_args()
     rows = [dict(run=i, **summarize(json.loads(p.read_text()))) for i, p in enumerate(args.runs, 1)]
+    if args.animation_study:
+        for row, path in zip(rows, args.runs):
+            states = {"p": "paused", "r": "running"}
+            if row["traced"] or path.stem not in {k + str(row["run"]) for k in states}:
+                parser.error("Expected ordered, untraced animation captures")
+            row["animations"] = states[path.stem[0]]
     writer = csv.DictWriter(sys.stdout, fieldnames=rows[0], lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
