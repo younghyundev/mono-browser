@@ -1,6 +1,8 @@
 # Mono Browser landing page
 
-This is the landing page for [Mono Browser](../README.md). It has not been deployed yet.
+This is the landing page for [Mono Browser](../README.md): https://younghyundev.github.io/mono-browser/
+
+Changes to this directory on `main` are published to GitHub Pages by `.github/workflows/site.yml`.
 
 ## View locally
 
